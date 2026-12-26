@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-26T22:37:46.571Z",
+  "at": "2026-12-26T23:27:50.645Z",
   "url": "http://127.0.0.1:4173/",
   "failed": 0,
   "results": [
@@ -26,7 +26,7 @@
     {
       "name": "wheel down moves journey forward smoothly",
       "ok": true,
-      "detail": "scrollY=4160, progress=0.507, maxStep=0.044"
+      "detail": "scrollY=4160, progress=0.507, maxStep=0.041"
     },
     {
       "name": "camera distance decreases while approaching",
@@ -86,7 +86,7 @@
     {
       "name": "mouse parallax shifts projected BH",
       "ok": true,
-      "detail": "Δx=0.0023, Δy=0.0073"
+      "detail": "Δx=0.0023, Δy=0.0072"
     },
     {
       "name": "«Повторить путешествие» returns to start",
@@ -96,7 +96,7 @@
     {
       "name": "quality popover opens with live stats",
       "ok": true,
-      "detail": "FPS=143"
+      "detail": "FPS=145"
     },
     {
       "name": "scroll locked while popover open",
@@ -104,9 +104,9 @@
       "detail": "0 → 0"
     },
     {
-      "name": "eco mode applies 108 ray steps & 1050 dust",
+      "name": "eco mode applies 88 ray steps & 1050 dust",
       "ok": true,
-      "detail": "eco/108/1050/chip=Eco"
+      "detail": "eco/88/1050/chip=Eco"
     },
     {
       "name": "cinematic mode applies 168 ray steps & 2800 dust",
@@ -136,7 +136,7 @@
     {
       "name": "scroll locked while info drawer open",
       "ok": true,
-      "detail": "298 → 298"
+      "detail": "297 → 297"
     },
     {
       "name": "Escape closes drawer",
@@ -156,17 +156,17 @@
     {
       "name": "H toggles performance HUD",
       "ok": true,
-      "detail": "HUD FPS 144 КАДР 6.9 МС GPU 3.7 МС БУФЕР 1868 × 1051 МАСШТАБ 0.97× РЕЖИМ BAL · 140"
+      "detail": "HUD FPS 146 КАДР 6.8 МС GPU 4.5 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
     },
     {
-      "name": "IDLE eco mode drops to 30 FPS after ~6s",
+      "name": "IDLE eco mode drops to ~30 FPS after ~6s (measured, not forced)",
       "ok": true,
-      "detail": "active fps=144.1 → eco=true/30, idleFor=7417ms, vel=0.0000"
+      "detail": "active fps=144.3 → eco=true, measured fps=28.9, avgFrame=34.6ms, idleFor=7420ms"
     },
     {
       "name": "pointer movement wakes full frame rate",
       "ok": true,
-      "detail": "eco=false, rendered=248, fps=144.4"
+      "detail": "eco=false, rendered=247, fps=144.1"
     },
     {
       "name": "no NaN/Infinity in simulation state",
@@ -194,29 +194,29 @@
     "scrollHeight": 9288,
     "innerHeight": 1080,
     "canvas": [
-      1624,
-      913
+      1370,
+      771
     ],
     "snap": {
       "progress": 0,
       "target": 0,
       "velocity": 0,
-      "lastInteraction": 9512.099999904633,
-      "idleFor": 3386.300000190735,
+      "lastInteraction": 11463.200000047684,
+      "idleFor": 3214.0999999046326,
       "chapter": 0,
       "distance": 184.99999999999991,
       "azimuth": 342,
       "elevation": 12.5,
       "shadowR": 0.036489539331013565,
-      "bhNdcX": 0.42956543044981277,
-      "bhNdcY": 0.23127162490263947,
-      "fps": 68.05412676802638,
-      "avgMs": 14.69418604706609,
-      "gpuMs": 41.00678575790265,
-      "scale": 0.846,
-      "dpr": 0.846,
-      "bufferW": 1624,
-      "bufferH": 914,
+      "bhNdcX": 0.4295666376915405,
+      "bhNdcY": 0.23127146119353845,
+      "fps": 143.60887516127224,
+      "avgMs": 6.963357932279629,
+      "gpuMs": 3.6002717162480575,
+      "scale": 0.7143999999999999,
+      "dpr": 0.714,
+      "bufferW": 1371,
+      "bufferH": 771,
       "effectiveTier": "balanced",
       "mode": "auto",
       "steps": 140,
@@ -225,28 +225,31 @@
       "paused30": false,
       "guard": false,
       "reducedMotion": false,
-      "renderCount": 202,
+      "renderCount": 436,
       "viewportW": 1920,
       "viewportH": 1080,
-      "mobile": false
+      "mobile": false,
+      "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "integrated": false,
+      "software": false
     }
   },
   "finalSnap": {
-    "progress": 0.03630604288499025,
-    "target": 0.03630604288499025,
-    "velocity": 7.713900242025172e-30,
-    "lastInteraction": 69542.79999995232,
-    "idleFor": 1712.2000000476837,
+    "progress": 0.03618421052631579,
+    "target": 0.03618421052631579,
+    "velocity": 7.808115172703593e-30,
+    "lastInteraction": 70819.70000004768,
+    "idleFor": 1711.3999998569489,
     "chapter": 0,
-    "distance": 141.3445042399192,
-    "azimuth": 347.0417526887696,
-    "elevation": 12.911743408858612,
-    "shadowR": 0.04695274340590796,
-    "bhNdcX": 0.4003954394753332,
-    "bhNdcY": 0.2196259205584404,
-    "fps": 144.43025853264683,
-    "avgMs": 6.923756906340794,
-    "gpuMs": 3.975909806664707,
+    "distance": 141.47611987181406,
+    "azimuth": 347.024910058296,
+    "elevation": 12.910302671307694,
+    "shadowR": 0.046912590993412495,
+    "bhNdcX": 0.4004462786240209,
+    "bhNdcY": 0.21968607956540392,
+    "fps": 143.9526712605077,
+    "avgMs": 6.946727637935415,
+    "gpuMs": 3.95445899498168,
     "scale": 1,
     "dpr": 1,
     "bufferW": 1920,
@@ -259,9 +262,12 @@
     "paused30": false,
     "guard": false,
     "reducedMotion": false,
-    "renderCount": 7015,
+    "renderCount": 8350,
     "viewportW": 1920,
     "viewportH": 1080,
-    "mobile": false
+    "mobile": false,
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+    "integrated": false,
+    "software": false
   }
 }

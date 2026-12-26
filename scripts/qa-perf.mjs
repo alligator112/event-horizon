@@ -21,16 +21,23 @@ function smi() {
   }
 }
 
+// EH_GPU=intel — запуск БЕЗ принудительного выбора дискретной карты: Chrome берёт
+// ту видеокарту, которую выбрал бы пользователь по умолчанию (на целевом ноутбуке — Intel Iris Xe).
+// EH_PERF_MODES — список режимов для блока «режимы качества» (по умолчанию все четыре).
+const GPU_MODE = process.env.EH_GPU || 'discrete';
+const PERF_MODES = (process.env.EH_PERF_MODES || 'cinematic,balanced,eco,auto').split(',');
+const OUT_FILE = process.env.EH_PERF_OUT || 'reports/perf-benchmark.json';
+
 const browser = await chromium.launch({
   executablePath: CHROME,
-  headless: false,
+  headless: process.env.EH_HEADLESS === '1',
   args: [
     '--window-size=1920,1080',
     '--window-position=0,0',
     '--force-device-scale-factor=1',
     '--enable-gpu',
     '--ignore-gpu-blocklist',
-    '--force_high_performance_gpu',
+    ...(GPU_MODE === 'intel' ? [] : ['--force_high_performance_gpu']),
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
   ],
@@ -118,7 +125,7 @@ async function setMode(mode) {
   await page.locator('.topbar__actions .ctl').nth(1).click();
   await page.waitForSelector('.popover', { timeout: 3000 });
   const label = mode === 'auto' ? 'Авто' : mode === 'cinematic' ? 'Кинематографичный' : mode === 'eco' ? 'Экономичный' : 'Сбалансированный';
-  await page.locator('.option', { hasText: label }).click();
+  await page.getByRole('radio', { name: new RegExp('^' + label) }).click();
   await sleep(300);
   await page.keyboard.press('Escape');
   await sleep(450);
@@ -135,7 +142,7 @@ for (const p of stages) {
 
 // Режимы качества на самых тяжёлых сценах.
 for (const p of [0.65, 1.0]) {
-  for (const mode of ['cinematic', 'balanced', 'eco', 'auto']) {
+  for (const mode of PERF_MODES) {
     await setMode(mode);
     await page.evaluate((v) => { window.__EH__.markInteraction(); window.__EH__.goTo(v); window.__EH__.markInteraction(); }, p);
     await sleep(900);
@@ -157,7 +164,7 @@ results.system = {
 };
 results.errors = logs;
 fs.mkdirSync('reports', { recursive: true });
-fs.writeFileSync('reports/perf-benchmark.json', JSON.stringify(results, null, 2));
-console.log('Saved reports/perf-benchmark.json');
+fs.writeFileSync(OUT_FILE, JSON.stringify({ gpuMode: GPU_MODE, ...results }, null, 2));
+console.log('Saved ' + OUT_FILE);
 if (logs.length) console.log(logs.join('\n'));
 await browser.close();

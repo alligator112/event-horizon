@@ -113,7 +113,11 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
     const sz = sizeRef.current;
     const now = performance.now();
 
-    if (document.hidden) return;
+    if (document.hidden) {
+      // После возврата на вкладку не считаем «дыру» в кадрах за FPS.
+      lastRenderAt.current = 0;
+      return;
+    }
 
     // Применяем новое динамическое разрешение (меняется редко).
     if (appliedDpr.current !== live.renderDpr) {
@@ -126,10 +130,23 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
     const paused30 = live.eco || now < live.force30Until;
     live.perf.paused30 = paused30;
     if (paused30) {
-      // ~30 FPS: пропускаем каждый второй кадр rAF.
+      // Эко-режим: целевые ~30 FPS — пропускаем каждый второй кадр rAF.
       if (now - lastRenderAt.current < 31) return;
     }
+
+    // Фактическая частота ОТРИСОВАННЫХ кадров (а не цель эко-режима):
+    // именно её видят HUD, панель качества и алгоритм адаптации.
+    const prevRenderAt = lastRenderAt.current;
     lastRenderAt.current = now;
+    if (prevRenderAt > 0) {
+      const renderDt = now - prevRenderAt;
+      if (renderDt > 1 && renderDt < 250) {
+        const pf = live.perf;
+        pf.frameMs = pf.frameMs > 0 ? pf.frameMs * 0.86 + renderDt * 0.14 : renderDt;
+        pf.avgMs = pf.frameMs;
+        pf.fps = 1000 / pf.frameMs;
+      }
+    }
 
     const s = live.channels;
     const q = live.quality.preset;

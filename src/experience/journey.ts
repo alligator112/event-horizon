@@ -27,6 +27,10 @@ export interface QualityPreset {
   dust: number;
   nebulaOct: number;
   bloomQuality: number;
+  /** Облегчённые шейдеры неба и диска (для встроенной графики). */
+  lowCost: boolean;
+  /** Число слоёв процедурных звёзд (2 или 4). */
+  starLayers: number;
 }
 
 export const QUALITY_PRESETS: Record<EffectiveTier, QualityPreset> = {
@@ -34,7 +38,7 @@ export const QUALITY_PRESETS: Record<EffectiveTier, QualityPreset> = {
     tier: 'cinematic',
     label: 'Кинематографичный',
     short: 'CINE',
-    description: 'Максимум деталей: 176 шагов луча, 2 800 частиц пыли, 5 октав туманности.',
+    description: 'Максимум деталей: 168 шагов луча, 2 800 частиц пыли, 4 октавы туманности, 4 слоя звёзд.',
     maxDpr: 1.5,
     startScale: 1.0,
     minScale: 0.58,
@@ -44,36 +48,43 @@ export const QUALITY_PRESETS: Record<EffectiveTier, QualityPreset> = {
     dust: 2800,
     nebulaOct: 4,
     bloomQuality: 1.0,
+    lowCost: false,
+    starLayers: 4,
   },
   balanced: {
     tier: 'balanced',
     label: 'Сбалансированный',
     short: 'BAL',
-    description: 'Оптимум для ноутбуков: 140 шагов луча, 2 000 частиц, 3 октавы туманности.',
+    description: 'Оптимум для дискретных видеокарт: 140 шагов луча, 2 000 частиц, 3 октавы туманности.',
     maxDpr: 1.25,
     startScale: 0.92,
-    minScale: 0.55,
+    minScale: 0.5,
     maxScale: 1.0,
     steps: 140,
     stepScale: 1.04,
     dust: 2000,
     nebulaOct: 3,
     bloomQuality: 0.85,
+    lowCost: false,
+    starLayers: 4,
   },
   eco: {
     tier: 'eco',
     label: 'Экономичный',
     short: 'ECO',
-    description: 'Для встроенной графики и мобильных устройств: 108 шагов, 1 050 частиц, 2 октавы.',
-    maxDpr: 1.35,
-    startScale: 0.8,
-    minScale: 0.45,
+    description:
+      'Для встроенной графики и мобильных устройств: 88 шагов, облегчённые шейдеры туманности и диска, 2 слоя звёзд, 1 050 частиц.',
+    maxDpr: 1.5,
+    startScale: 0.62,
+    minScale: 0.32,
     maxScale: 0.95,
-    steps: 108,
-    stepScale: 1.16,
+    steps: 88,
+    stepScale: 1.24,
     dust: 1050,
     nebulaOct: 2,
-    bloomQuality: 0.65,
+    bloomQuality: 0.6,
+    lowCost: true,
+    starLayers: 2,
   },
 };
 
@@ -672,6 +683,17 @@ export function computeProjectionNdc(cam: CameraState, dir: Vec3): [number, numb
 /*  Живое состояние                                                     */
 /* ------------------------------------------------------------------ */
 
+export interface GpuInfo {
+  /** Строка UNMASKED_RENDERER_WEBGL (или RENDERER). */
+  renderer: string;
+  /** Короткое человекочитаемое имя для интерфейса. */
+  short: string;
+  /** Встроенная графика (Intel и т.п.) — авто-режим стартует с облегчённого профиля. */
+  integrated: boolean;
+  /** Программный рендерер (SwiftShader и подобные). */
+  software: boolean;
+}
+
 export interface PerfState {
   fps: number;
   frameMs: number;
@@ -708,6 +730,7 @@ export interface JourneyLive {
   reducedMotion: boolean;
   quality: QualityState;
   perf: PerfState;
+  gpu: GpuInfo;
   renderDpr: number;
   firstFrame: boolean;
   eco: boolean;
@@ -722,6 +745,55 @@ export interface JourneyLive {
   renderCount: number;
 }
 
+let gpuCache: GpuInfo | null = null;
+
+function shortenGpuName(renderer: string): string {
+  let s = renderer
+    .replace(/^ANGLE \([^,]+,?\s*/, '')
+    .replace(/\)\s*$/, '')
+    .replace(/Direct3D\d+.*$/i, '')
+    .replace(/\((R|TM)\)/gi, '')
+    .replace(/\(0x[0-9a-f]+\)/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > 44) s = s.slice(0, 43).trimEnd() + '…';
+  return s || renderer;
+}
+
+/** Один раз определяет видеокарту, на которой реально работает WebGL2 в этом браузере. */
+export function getGpuInfo(): GpuInfo {
+  if (gpuCache) return gpuCache;
+  const fallback: GpuInfo = { renderer: 'unknown', short: 'не определена', integrated: false, software: false };
+  if (typeof document === 'undefined') return fallback;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2');
+    if (!gl) {
+      gpuCache = fallback;
+      return gpuCache;
+    }
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const vendor = String(dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR));
+    const lower = `${renderer} ${vendor}`.toLowerCase();
+    const software = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/.test(lower);
+    // Intel в ноутбуках — встроенная графика. NVIDIA/AMD считаем дискретными,
+    // Apple Silicon и прочие — по умолчанию «сбалансированный» профиль.
+    const integrated = software || /intel/.test(lower);
+    gpuCache = {
+      renderer,
+      short: software ? 'программный рендерер' : shortenGpuName(renderer),
+      integrated,
+      software,
+    };
+    const lose = gl.getExtension('WEBGL_lose_context');
+    lose?.loseContext();
+  } catch {
+    gpuCache = fallback;
+  }
+  return gpuCache;
+}
+
 function isMobileClient(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -729,13 +801,38 @@ function isMobileClient(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (coarse && Math.min(screen.width, screen.height) < 820);
 }
 
-export function detectInitialTier(): EffectiveTier {
-  if (isMobileClient()) return 'eco';
+/**
+ * Какой профиль использовать. В авто-режиме встроенная графика (Intel) и мобильные
+ * устройства сразу получают облегчённый «экономичный» профиль, дискретные GPU — «сбалансированный».
+ */
+export function resolveTier(mode: QualityMode, gpu: GpuInfo = getGpuInfo(), mobile: boolean = isMobileClient()): EffectiveTier {
+  if (mode !== 'auto') return mode;
+  if (mobile || gpu.integrated) return 'eco';
   return 'balanced';
 }
 
-const initTier = detectInitialTier();
+/** Совместимость: стартовый профиль авто-режима. */
+export function detectInitialTier(): EffectiveTier {
+  return resolveTier('auto');
+}
+
+/** Стартовый масштаб внутреннего разрешения. */
+export function startScaleFor(tier: EffectiveTier, mode: QualityMode, gpu: GpuInfo, mobile: boolean): number {
+  const preset = QUALITY_PRESETS[tier];
+  if (mode !== 'auto') return preset.startScale;
+  if (tier === 'eco') {
+    if (mobile) return 0.9;
+    return gpu.software ? 0.45 : 0.6;
+  }
+  if (tier === 'balanced') return 0.94;
+  return preset.startScale;
+}
+
+const initGpu = getGpuInfo();
+const initMobile = isMobileClient();
+const initTier = resolveTier('auto', initGpu, initMobile);
 const initPreset = QUALITY_PRESETS[initTier];
+const initScale = startScaleFor(initTier, 'auto', initGpu, initMobile);
 const initChannels = sampleChannels(0);
 const initCamera = computeCamera(
   {
@@ -776,13 +873,13 @@ export const journey = {
     camera: initCamera,
     channels: initChannels,
     reducedMotion: false,
-    quality: { mode: 'auto', effective: initTier, preset: initPreset, scale: initPreset.startScale },
+    quality: { mode: 'auto', effective: initTier, preset: initPreset, scale: initScale },
     perf: {
       fps: 60,
       frameMs: 16.7,
       avgMs: 16.7,
       gpuMs: -1,
-      scale: initPreset.startScale,
+      scale: initScale,
       dpr: 1,
       bufferW: 1920,
       bufferH: 1080,
@@ -792,6 +889,7 @@ export const journey = {
       guard: false,
       paused30: false,
     },
+    gpu: initGpu,
     renderDpr: 1,
     firstFrame: false,
     eco: false,
@@ -802,7 +900,7 @@ export const journey = {
     viewportH: 1080,
     aspect: 16 / 9,
     deviceDpr: 1,
-    mobile: isMobileClient(),
+    mobile: initMobile,
     renderCount: 0,
   } as JourneyLive,
   markInteraction() {
@@ -846,6 +944,9 @@ export const journey = {
       viewportW: l.viewportW,
       viewportH: l.viewportH,
       mobile: l.mobile,
+      gpu: l.gpu.short,
+      integrated: l.gpu.integrated,
+      software: l.gpu.software,
     };
   },
 };

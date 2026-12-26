@@ -33,11 +33,13 @@ export function Universe() {
           uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
           uTanHalfFov: { value: Math.tan((46 * Math.PI) / 360) },
           uAspect: { value: 16 / 9 },
-          uSteps: { value: 152 },
-          uStepScale: { value: 1.06 },
+          uSteps: { value: 140 },
+          uStepScale: { value: 1.04 },
           uPixelAngle: { value: 0.0008 },
           uOctaves: { value: 1 },
-          uNebulaOct: { value: 4 },
+          uNebulaOct: { value: 3 },
+          uLowCost: { value: 0 },
+          uStarLayers: { value: 4 },
           uStars: { value: 1 },
           uNebula: { value: 0.8 },
           uGalaxy: { value: 1 },
@@ -80,6 +82,8 @@ export function Universe() {
     u.uSteps.value = preset.steps;
     u.uStepScale.value = preset.stepScale;
     u.uNebulaOct.value = preset.nebulaOct;
+    u.uLowCost.value = preset.lowCost ? 1 : 0;
+    u.uStarLayers.value = preset.starLayers;
     u.uPixelAngle.value = (2 * c.tanHalf) / Math.max(1, bufferSize.y);
 
     u.uStars.value = s.stars;

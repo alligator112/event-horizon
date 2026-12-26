@@ -1367,6 +1367,10 @@ button {
   font-weight: 500;
 }
 
+.hud .hud__opt {
+  color: var(--accent-soft);
+}
+
 /* ── Заставка загрузки ──────────────────────────────────────────────── */
 
 .loader {
@@ -1548,12 +1552,17 @@ button {
   right: var(--edge);
   z-index: 70;
   width: min(388px, calc(100vw - 24px));
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 22px 22px 20px;
   border: 1px solid var(--line-strong);
   background: rgba(7, 9, 14, 0.96);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.62);
   pointer-events: auto;
   backdrop-filter: blur(14px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--ink-rgb), 0.25) transparent;
   animation: popIn 0.35s var(--ease-out) both;
 }
 
@@ -1695,12 +1704,45 @@ button {
 }
 
 .popover__active {
-  margin: 14px 0 12px;
+  margin: 14px 0 10px;
   color: rgba(var(--ink-rgb), 0.52);
   font-family: var(--mono);
   font-size: 8.5px;
   line-height: 1.55;
   letter-spacing: 0.05em;
+}
+
+.popover__gpu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.popover__gpu span {
+  color: rgba(var(--ink-rgb), 0.38);
+}
+
+.popover__gpu b {
+  color: rgba(var(--ink-rgb), 0.88);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.popover__gpu-note {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border-left: 1px solid var(--accent);
+  background: rgba(240, 182, 125, 0.06);
+  color: rgba(var(--ink-rgb), 0.64);
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .stats {

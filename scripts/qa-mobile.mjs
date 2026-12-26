@@ -41,7 +41,7 @@ const init = await page.evaluate(() => ({
   railHidden: getComputedStyle(document.querySelector('.rail')).display,
   telHidden: getComputedStyle(document.querySelector('.telemetry')).display,
 }));
-check('mobile auto-selects eco tier (108 steps / 1050 dust)', init.snap.mobile && init.snap.effectiveTier === 'eco' && init.snap.steps === 108 && init.snap.dust === 1050, `${init.snap.effectiveTier}/${init.snap.steps}/${init.snap.dust}, buf=${init.snap.bufferW}x${init.snap.bufferH}`);
+check('mobile auto-selects eco tier (88 steps / 1050 dust, low-cost shaders)', init.snap.mobile && init.snap.effectiveTier === 'eco' && init.snap.steps === 88 && init.snap.dust === 1050, `${init.snap.effectiveTier}/${init.snap.steps}/${init.snap.dust}, buf=${init.snap.bufferW}x${init.snap.bufferH}`);
 check('no horizontal overflow on 390px viewport', init.overflow <= 1, `overflow=${init.overflow}px`);
 check('hero title fits mobile width', init.heroTitle.right <= 391 && init.heroTitle.left >= 0, `left=${init.heroTitle.left.toFixed(0)}, right=${init.heroTitle.right.toFixed(1)}`);
 check('desktop rail & telemetry hidden on mobile', init.railHidden === 'none' && init.telHidden === 'none');
@@ -104,11 +104,11 @@ await page.waitForSelector('.popover', { timeout: 3000 });
 await sleep(500);
 const pop = await page.locator('.popover').evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight, scrollH: el.scrollHeight, clientH: el.clientHeight }; });
 check('quality popover fits mobile viewport', pop.l >= 0 && pop.r <= pop.w && pop.t >= 0 && pop.b <= pop.h, `rect=[${pop.l.toFixed(0)},${pop.t.toFixed(0)}..${pop.r.toFixed(0)},${pop.b.toFixed(0)}] h=${pop.clientH}/${pop.scrollH}`);
-await page.locator('.option', { hasText: 'Сбалансированный' }).tap();
+await page.getByRole('radio', { name: /^Сбалансированный/ }).tap();
 await sleep(800);
 const q = await page.evaluate(() => window.__EH__.snapshot());
 check('mobile quality switch works', q.effectiveTier === 'balanced' && q.steps === 140, `${q.effectiveTier}/${q.steps}`);
-await page.locator('.option', { hasText: 'Авто' }).tap();
+await page.getByRole('radio', { name: /^Авто/ }).tap();
 await sleep(500);
 await page.keyboard.press('Escape');
 await sleep(600);

@@ -30,6 +30,10 @@ uniform float uStepScale;
 uniform float uPixelAngle;
 uniform float uOctaves;
 uniform float uNebulaOct;
+// Облегчённый профиль для встроенной графики (экономичный режим):
+// меньше слоёв звёзд, проще туманность и диск, меньше вызовов шума.
+uniform float uLowCost;
+uniform float uStarLayers;
 
 uniform float uStars;
 uniform float uNebula;
@@ -170,10 +174,16 @@ vec3 starLayer(vec3 d, float scale, float density, float sizeRad, float seed) {
 
 vec3 stars(vec3 d) {
   vec3 s = vec3(0.0);
-  s += starLayer(d, 15.0, 0.17, 0.00215, 1.0);
-  s += starLayer(d, 30.0, 0.21, 0.00145, 2.0);
-  s += starLayer(d, 62.0, 0.25, 0.00100, 3.0) * 0.9;
-  s += starLayer(d, 128.0, 0.28, 0.00072, 4.0) * 0.68;
+  if (uStarLayers < 2.5) {
+    // Два слоя с повышенной плотностью — заметно дешевле для слабых GPU.
+    s += starLayer(d, 15.0, 0.26, 0.0023, 1.0);
+    s += starLayer(d, 34.0, 0.31, 0.0016, 2.0);
+  } else {
+    s += starLayer(d, 15.0, 0.17, 0.00215, 1.0);
+    s += starLayer(d, 30.0, 0.21, 0.00145, 2.0);
+    s += starLayer(d, 62.0, 0.25, 0.00100, 3.0) * 0.9;
+    s += starLayer(d, 128.0, 0.28, 0.00072, 4.0) * 0.68;
+  }
   return s * uStars;
 }
 
@@ -184,7 +194,39 @@ vec3 stars(vec3 d) {
 vec4 nebulaColor(vec3 d) {
   vec3 ro = uCamPos;
   int oct = int(uNebulaOct);
+  vec4 result = vec4(0.0);
 
+  if (uLowCost > 0.5) {
+    // Облегчённая туманность: 5 вызовов snoise вместо 13, без доменного искажения.
+    vec3 qa = d * 2.5 + ro * 0.011 + vec3(2.7, 0.9, 4.3);
+    float na = fbm(qa, 2);
+    float na2 = snoise(qa * 2.3 + vec3(4.7, 1.3, 8.1));
+    float band = 0.5 + 0.5 * sin(dot(d, vec3(1.3, 2.1, -1.7)) * 2.4 + 0.6 + d.y * 1.3);
+    float shape = na + band * 0.3 - 0.1;
+    float densA = smoothstep(0.05, 0.66, shape);
+    densA *= smoothstep(-0.35, 0.4, band);
+    densA *= 0.55 + 0.45 * smoothstep(-0.3, 0.4, na2);
+
+    vec3 colA = mix(vec3(0.010, 0.024, 0.075), vec3(0.034, 0.030, 0.092), smoothstep(-0.25, 0.45, na2));
+    colA = mix(colA, vec3(0.090, 0.038, 0.022), smoothstep(0.12, 0.78, na * 0.8 + na2 * 0.3 + 0.16));
+    // Мягкое подсвечивание кромок (без отдельного шума).
+    float edgeGlow = smoothstep(0.08, 0.5, shape) * (1.0 - smoothstep(0.5, 0.98, shape));
+    colA += vec3(0.030, 0.060, 0.095) * edgeGlow * 0.55;
+
+    vec3 qb = d * 4.4 + ro * 0.03 + vec3(-3.7, 2.1, -5.3);
+    float nb = fbm(qb, 1);
+    float nb2 = snoise(qb * 2.0 + vec3(2.5, 8.8, 4.2));
+    float densB = smoothstep(0.18, 0.76, nb + 0.1) * (0.5 + 0.5 * nb2);
+    vec3 colB = mix(
+      vec3(0.016, 0.030, 0.070),
+      vec3(0.100, 0.040, 0.021),
+      smoothstep(-0.05, 0.62, nb2 * 0.8 + nb * 0.5 + 0.12)
+    );
+
+    vec3 colLow = (colA * densA + colB * densB * 0.6) * uNebula;
+    float absLow = clamp(densA * 0.38 + densB * 0.48, 0.0, 0.86) * uNebula;
+    result = vec4(colLow, absLow);
+  } else {
   // Дальняя вуаль: холодные сине-бирюзовые облака с тёплыми краями.
   vec3 qa = d * 2.35 + ro * 0.011 + vec3(2.7, 0.9, 4.3);
   vec2 wa2 = vec2(snoise(qa * 0.58 + 1.7), snoise(qa * 0.58 + 5.1));
@@ -223,9 +265,11 @@ vec4 nebulaColor(vec3 d) {
 
   float lanesB = smoothstep(0.22, 0.7, nb) * smoothstep(0.15, -0.45, nb2) * 0.8;
 
-  vec3 col = (colA * densA * 0.95 + colB * densB * 0.56) * uNebula;
-  float absorption = clamp(densA * 0.36 + laneA * 0.24 + densB * 0.46 + lanesB * 0.36, 0.0, 0.86) * uNebula;
-  return vec4(col, absorption);
+  vec3 colFull = (colA * densA * 0.95 + colB * densB * 0.56) * uNebula;
+  float absFull = clamp(densA * 0.36 + laneA * 0.24 + densB * 0.46 + lanesB * 0.36, 0.0, 0.86) * uNebula;
+  result = vec4(colFull, absFull);
+  }
+  return result;
 }
 
 /* ------------------------------------------------------------------ */
@@ -312,21 +356,34 @@ vec3 sampleDisk(vec3 pc, vec3 rd, out float alpha) {
 
   // Крупные спиральные структуры.
   vec3 q1 = vec3(cos(a) * 1.55, sin(a) * 1.55, lr * 3.7);
-  float n1 = fbm(q1, 4);
-
-  // Более мелкая турбулентность с доменным искажением.
   float a2 = a * 1.62 + 0.7 - om * tt * 0.45;
   vec3 q2 = vec3(cos(a2) * 3.05, sin(a2) * 3.05, lr * 7.4 + 2.3);
-  vec3 warp = vec3(
-    snoise(q2 * 0.65 + 3.1),
-    snoise(q2 * 0.65 + 7.7),
-    0.0
-  );
-  float n2 = fbm(q2 + warp * 0.6, 3);
 
-  // Тонкие горячие волокна.
-  float threadN = snoise(vec3(cos(a) * 4.6, sin(a) * 4.6, lr * 11.0 + tt * 0.02));
-  float thread = pow(clamp(1.0 - abs(threadN) * 1.6, 0.0, 1.0), 3.0);
+  float n1;
+  float n2;
+  float thread;
+  float gap;
+  if (uLowCost > 0.5) {
+    // Облегчённый диск: 3 вызова snoise на пересечение вместо 11.
+    n1 = fbm(q1, 2);
+    n2 = 2.0 * fbm(q2, 1);
+    float t = sin(a * 3.0 + lr * 10.0 + 2.0 * n2 + tt * 0.05);
+    thread = pow(clamp(1.0 - abs(t), 0.0, 1.0), 2.4);
+    gap = smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(a * 1.0 + lr * 5.2 + 4.0));
+  } else {
+    n1 = fbm(q1, 4);
+    // Более мелкая турбулентность с доменным искажением.
+    vec3 warp = vec3(
+      snoise(q2 * 0.65 + 3.1),
+      snoise(q2 * 0.65 + 7.7),
+      0.0
+    );
+    n2 = fbm(q2 + warp * 0.6, 3);
+    // Тонкие горячие волокна.
+    float threadN = snoise(vec3(cos(a) * 4.6, sin(a) * 4.6, lr * 11.0 + tt * 0.02));
+    thread = pow(clamp(1.0 - abs(threadN) * 1.6, 0.0, 1.0), 3.0);
+    gap = smoothstep(0.62, 0.9, snoise(vec3(cos(a) * 0.85, sin(a) * 0.85, lr * 5.2 + 4.0)));
+  }
 
   float x = clamp((r - uDiskInner) / (uDiskOuter - uDiskInner), 0.0, 1.0);
   float innerEdge = smoothstep(0.0, 0.022, x);
@@ -343,7 +400,6 @@ vec3 sampleDisk(vec3 pc, vec3 rd, out float alpha) {
   density += innerEdge * outerEdge * hot * 0.62;
 
   // Широкие тёмные промежутки.
-  float gap = smoothstep(0.62, 0.9, snoise(vec3(cos(a) * 0.85, sin(a) * 0.85, lr * 5.2 + 4.0)));
   density *= 1.0 - 0.45 * gap * smoothstep(0.08, 0.35, x);
   density = max(density, 0.0);
 
@@ -519,7 +575,9 @@ void main() {
     }
 
     float occ = 1.0 - clamp(neb.a * 0.82, 0.0, 0.85);
-    col += stars(d) * occ;
+    if (uStars > 0.002) {
+      col += stars(d) * occ;
+    }
 
     // Тонкое свечение фотонного кольца. Важно: только для лучей, которые
     // действительно обогнули фотонную сферу и вырвались наружу. Захваченные

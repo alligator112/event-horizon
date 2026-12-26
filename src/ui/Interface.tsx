@@ -41,10 +41,26 @@ const MODE_CHIP: Record<QualityMode, string> = {
 };
 
 const QUALITY_OPTIONS: Array<{ mode: QualityMode; label: string; hint: string }> = [
-  { mode: 'auto', label: 'Авто', hint: 'Подбирает режим под устройство и сам масштабирует разрешение.' },
-  { mode: 'cinematic', label: 'Кинематографичный', hint: '168 шагов луча · 2 800 частиц · 4 октавы туманности.' },
-  { mode: 'balanced', label: 'Сбалансированный', hint: '140 шагов луча · 2 000 частиц · 3 октавы. Оптимум для ноутбука.' },
-  { mode: 'eco', label: 'Экономичный', hint: '108 шагов луча · 1 050 частиц · 2 октавы. Для встроенной графики.' },
+  {
+    mode: 'auto',
+    label: 'Авто',
+    hint: 'Подбирает профиль под видеокарту (встроенная графика → экономичный) и сам масштабирует разрешение.',
+  },
+  {
+    mode: 'cinematic',
+    label: 'Кинематографичный',
+    hint: '168 шагов луча · 2 800 частиц · 4 октавы туманности · 4 слоя звёзд. Для дискретных видеокарт.',
+  },
+  {
+    mode: 'balanced',
+    label: 'Сбалансированный',
+    hint: '140 шагов луча · 2 000 частиц · 3 октавы. Для дискретных видеокарт и старых ноутбуков.',
+  },
+  {
+    mode: 'eco',
+    label: 'Экономичный',
+    hint: '88 шагов · облегчённые шейдеры неба и диска · 2 слоя звёзд · 1 050 частиц. Для встроенной графики и мобильных.',
+  },
 ];
 
 const CALLOUT_SPECS = [
@@ -94,9 +110,12 @@ export function Interface(props: InterfaceProps) {
 
   const hudRef = useRef<HTMLDivElement>(null);
   const hudFpsRef = useRef<HTMLSpanElement>(null);
+  const hudOptRef = useRef<HTMLSpanElement>(null);
   const hudMsRef = useRef<HTMLSpanElement>(null);
   const hudGpuRef = useRef<HTMLSpanElement>(null);
   const hudBufRef = useRef<HTMLSpanElement>(null);
+  const panelGpuRef = useRef<HTMLElement>(null);
+  const panelGpuNoteRef = useRef<HTMLParagraphElement>(null);
   const hudResRef = useRef<HTMLSpanElement>(null);
   const hudTierRef = useRef<HTMLSpanElement>(null);
   const hudStepsRef = useRef<HTMLSpanElement>(null);
@@ -235,17 +254,23 @@ export function Interface(props: InterfaceProps) {
       }
 
       // ── HUD и статистика в панели качества ─────────────────────
+      // fps — фактическая частота отрисованных кадров (в эко-режиме около 30).
       const perf = live.perf;
       const paused = perf.paused30;
-      const fpsText = paused ? '30' : Math.round(perf.fps).toString();
-      const msText = paused ? '33.3' : perf.avgMs.toFixed(1);
+      const fpsShown = Math.max(0, Math.round(perf.fps));
+      const fpsText = String(fpsShown);
+      const msText = perf.avgMs.toFixed(1);
       const bufText = `${live.perf.bufferW} × ${live.perf.bufferH}`;
       const tierLabel = live.quality.preset.label;
       const tierShort = live.quality.preset.short;
 
       if (hudRef.current) hudRef.current.classList.toggle('is-visible', cb.hudOn);
       if (cb.hudOn) {
-        setText(hudFpsRef.current, paused ? `${fpsText}*` : fpsText);
+        setText(hudFpsRef.current, fpsText);
+        if (hudOptRef.current) {
+          setText(hudOptRef.current, perf.guard ? 'пауза ~30' : 'эко ~30');
+          hudOptRef.current.style.display = paused ? '' : 'none';
+        }
         setText(hudMsRef.current, msText);
         setText(hudGpuRef.current, perf.gpuMs > 0 ? perf.gpuMs.toFixed(1) : '—');
         setText(hudBufRef.current, bufText);
@@ -265,13 +290,15 @@ export function Interface(props: InterfaceProps) {
         setText(panelStepsRef.current, `${perf.steps}`);
         setText(panelDustRef.current, `${perf.dust}`);
         setText(panelActiveRef.current, `Активно: ${tierLabel} · ${perf.steps} шагов луча · ${perf.dust} частиц`);
+        setText(panelGpuRef.current, `${live.gpu.short}${live.gpu.integrated ? ' · встроенная графика' : ''}`);
+        if (panelGpuNoteRef.current) panelGpuNoteRef.current.style.display = live.gpu.integrated ? '' : 'none';
         setText(
           panelStatusRef.current,
           perf.guard
-            ? 'Стабилизация: принудительные 30 FPS из-за продолжительной нагрузки'
+            ? `Стабилизация: принудительные ~30 FPS из-за продолжительной нагрузки (сейчас ${fpsShown})`
             : paused
-              ? 'Эко-режим: 30 FPS на простое (ввод возобновит полную частоту)'
-              : 'Активный рендер · цель 60 FPS · масштаб разрешения меняется автоматически',
+              ? `Эко-режим: цель ~30 FPS на простое, фактически ${fpsShown} · ввод возобновит полную частоту`
+              : 'Активный рендер · цель 60 FPS · разрешение и профиль подстраиваются автоматически',
         );
       }
 
@@ -519,6 +546,9 @@ export function Interface(props: InterfaceProps) {
         <span>
           FPS <b ref={hudFpsRef}>60</b>
         </span>
+        <span className="hud__opt" ref={hudOptRef} style={{ display: 'none' }}>
+          эко ~30
+        </span>
         <span>
           кадр <b ref={hudMsRef}>16.7</b> мс
         </span>
@@ -574,7 +604,17 @@ export function Interface(props: InterfaceProps) {
             </div>
 
             <p className="popover__active" ref={panelActiveRef}>
-              Активно: Сбалансированный · 152 шагов луча · 2000 частиц
+              Активно: Сбалансированный · 140 шагов луча · 2000 частиц
+            </p>
+
+            <p className="popover__gpu">
+              <span>Видеокарта</span>
+              <b ref={panelGpuRef}>определяется…</b>
+            </p>
+            <p className="popover__gpu-note" ref={panelGpuNoteRef} style={{ display: 'none' }}>
+              Это встроенная графика: авто-режим сразу включает облегчённый профиль и подбирает разрешение под 60 FPS.
+              Для максимальной детализации назначьте Chrome дискретную видеокарту: Параметры Windows → Система → Дисплей →
+              Графика → Google Chrome → «Высокая производительность», затем перезапустите браузер.
             </p>
 
             <dl className="stats">
@@ -596,7 +636,7 @@ export function Interface(props: InterfaceProps) {
               </div>
               <div>
                 <dt>Шагов луча</dt>
-                <dd><span ref={panelStepsRef}>152</span></dd>
+                <dd><span ref={panelStepsRef}>140</span></dd>
               </div>
               <div>
                 <dt>Частиц пыли</dt>
@@ -609,7 +649,8 @@ export function Interface(props: InterfaceProps) {
             </p>
             <p className="popover__note">
               Разрешение меняется автоматически, чтобы удерживать плавность. После 6 секунд без ввода
-              включается эко-режим 30 FPS; любое движение возвращает полную частоту.
+              включается эко-режим ~30 FPS; любое движение возвращает полную частоту. FPS в статистике —
+              фактическая частота отрисованных кадров.
             </p>
           </section>
         </>

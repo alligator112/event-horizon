@@ -5,7 +5,8 @@ import {
   journey,
   computeCamera,
   QUALITY_PRESETS,
-  detectInitialTier,
+  resolveTier,
+  startScaleFor,
   type EffectiveTier,
   type QualityMode,
   type QualityPreset,
@@ -21,9 +22,13 @@ interface QualityRuntime {
   preset: QualityPreset;
   scale: number;
   accMs: number;
-  accFrames: number;
   windowMs: number;
+  /** Последовательные окна с подходящим запасом (для повышения разрешения). */
   goodWindows: number;
+  /** Последовательные «плохие» окна по FPS и по GPU-времени. */
+  badFps: number;
+  badGpu: number;
+  /** Последовательные окна перегрузки на минимальном масштабе. */
   lowAtMin: number;
   lastApply: number;
 }
@@ -32,15 +37,14 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
   return THREE.MathUtils.damp(current, target, lambda, dt);
 }
 
-function startScaleFor(preset: QualityPreset, mode: QualityMode, mobile: boolean): number {
-  if (mobile) return Math.min(preset.maxScale, Math.max(preset.startScale, 0.86));
-  if (mode === 'auto' && preset.tier === 'balanced') return Math.max(preset.startScale, 0.94);
-  return preset.startScale;
-}
-
 /**
  * Режиссёр кадра: сглаживает прогресс прокрутки и мышь, вычисляет камеру,
- * следит за FPS, динамическим разрешением и «эко-режимом» на простое.
+ * следит за реальным FPS (его измеряет PostPipeline по фактически отрисованным кадрам),
+ * управляет динамическим разрешением, уровнем качества и эко-режимом на простое.
+ *
+ * Важно: адаптация работает и в эко-режиме (когда рендер идёт на ~30 FPS), поэтому
+ * на медленной встроенной графике сайт снижает нагрузку, даже если пользователь
+ * просто смотрит на сцену и ничего не делает.
  */
 export function Director({ qualityMode }: DirectorProps) {
   const size = useThree((s) => s.size);
@@ -48,27 +52,30 @@ export function Director({ qualityMode }: DirectorProps) {
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
-  const initialTier = useRef<EffectiveTier>(detectInitialTier());
-  const initialPreset = QUALITY_PRESETS[initialTier.current];
-  const initialScale = startScaleFor(initialPreset, qualityMode, journey.live.mobile);
-
-  const rt = useRef<QualityRuntime>({
-    mode: qualityMode,
-    tier: initialTier.current,
-    preset: initialPreset,
-    scale: initialScale,
-    accMs: 0,
-    accFrames: 0,
-    windowMs: 1250,
-    goodWindows: 0,
-    lowAtMin: 0,
-    lastApply: 0,
-  });
+  const rt = useRef<QualityRuntime | null>(null);
+  if (!rt.current) {
+    const gpu = journey.live.gpu;
+    const mobile = journey.live.mobile;
+    const tier = resolveTier(qualityMode, gpu, mobile);
+    const preset = QUALITY_PRESETS[tier];
+    rt.current = {
+      mode: qualityMode,
+      tier,
+      preset,
+      scale: startScaleFor(tier, qualityMode, gpu, mobile),
+      accMs: 0,
+      windowMs: 1100,
+      goodWindows: 0,
+      badFps: 0,
+      badGpu: 0,
+      lowAtMin: 0,
+      lastApply: 0,
+    };
+  }
   const lastTs = useRef(0);
-  const wasPaused = useRef(false);
 
   const syncQuality = () => {
-    const q = rt.current;
+    const q = rt.current!;
     const live = journey.live;
     live.quality.mode = q.mode;
     live.quality.effective = q.tier;
@@ -81,38 +88,150 @@ export function Director({ qualityMode }: DirectorProps) {
   };
 
   const resetCounters = (now: number) => {
-    const q = rt.current;
+    const q = rt.current!;
     q.accMs = 0;
-    q.accFrames = 0;
     q.goodWindows = 0;
+    q.badFps = 0;
+    q.badGpu = 0;
     q.lowAtMin = 0;
     q.lastApply = now;
   };
 
   const applyMode = (mode: QualityMode, now: number) => {
-    const q = rt.current;
-    const tier: EffectiveTier = mode === 'auto' ? detectInitialTier() : mode;
+    const q = rt.current!;
+    const live = journey.live;
+    const tier = resolveTier(mode, live.gpu, live.mobile);
     const preset = QUALITY_PRESETS[tier];
     q.mode = mode;
     q.tier = tier;
     q.preset = preset;
-    q.scale = startScaleFor(preset, mode, journey.live.mobile);
+    q.scale = startScaleFor(tier, mode, live.gpu, live.mobile);
     resetCounters(now);
     syncQuality();
   };
 
+  /** Авто-режим: понижаем уровень, сохраняя (и слегка уменьшая) масштаб. */
   const dropTier = (now: number) => {
-    const q = rt.current;
+    const q = rt.current!;
     const next: EffectiveTier = q.tier === 'cinematic' ? 'balanced' : 'eco';
     const preset = QUALITY_PRESETS[next];
     q.tier = next;
     q.preset = preset;
-    q.scale = startScaleFor(preset, q.mode, journey.live.mobile);
-    q.accMs = 0;
-    q.accFrames = 0;
-    q.goodWindows = 0;
+    q.scale = Math.min(preset.maxScale, Math.max(preset.minScale, q.scale * 0.95));
+    resetCounters(now);
+    syncQuality();
+  };
+
+  /**
+   * Оценка одного окна (~1.1 с). Главный сигнал — GPU-время кадра из таймера
+   * (стабильно и не зависит от частоты экрана и джиттера rAF); FPS — второй сигнал,
+   * причём реакция только на 2 подряд «плохих» окна, чтобы случайный провал
+   * (GC, переключение вкладки) не сбрасывал разрешение навсегда.
+   */
+  const evaluateQuality = (now: number, paused: boolean) => {
+    const live = journey.live;
+    const q = rt.current!;
+    const fps = live.perf.fps;
+    const gpuMs = live.perf.gpuMs;
+    const gpuKnown = gpuMs > 0 && Number.isFinite(gpuMs);
+    if (!Number.isFinite(fps) || fps <= 1) return;
+
+    const canReduce = q.scale > q.preset.minScale + 0.004;
+    const reduce = (factor: number) => {
+      q.scale = Math.max(q.preset.minScale, q.scale * Math.min(0.92, Math.max(0.76, factor)));
+      q.lastApply = now;
+      q.goodWindows = 0;
+      q.badFps = 0;
+      q.badGpu = 0;
+      q.lowAtMin = 0;
+      syncQuality();
+    };
+
+    if (paused) {
+      // Эко-режим / пауза: цель ~30 FPS (кадр раз в ~33 мс). Если не тянем и это — снижаем нагрузку.
+      q.goodWindows = 0;
+      if (fps < 24.5) q.badFps += 1;
+      else q.badFps = 0;
+      if (gpuKnown) {
+        if (gpuMs > 30) q.badGpu += 1;
+        else q.badGpu = 0;
+      }
+      if (q.badFps >= 2 || q.badGpu >= 2) {
+        if (canReduce) {
+          reduce(gpuKnown && gpuMs > 30 ? Math.sqrt(22 / gpuMs) : 0.85);
+        } else {
+          q.lowAtMin += 1;
+          if (q.lowAtMin >= 2 && q.mode === 'auto' && q.tier !== 'eco') {
+            dropTier(now);
+          } else {
+            q.lastApply = now;
+            q.badFps = 0;
+            q.badGpu = 0;
+          }
+        }
+      }
+      return;
+    }
+
+    // Активный режим: цель 60 FPS.
+    // Бюджеты GPU-времени: облегчённый профиль (встроенная графика) — до 13.4 мс,
+    // полный (дискретные видеокарты) — до 11.5 мс.
+    const low = q.preset.lowCost;
+    const gpuHigh = low ? 13.4 : 11.5;
+    const gpuTarget = low ? 12.0 : 10.0;
+    const gpuLow = low ? 10.6 : 8.6;
+
+    if (fps < 51.5) q.badFps += 1;
+    else q.badFps = 0;
+    if (gpuKnown) {
+      if (gpuMs > gpuHigh) q.badGpu += 1;
+      else q.badGpu = 0;
+    }
+
+    const fpsTrigger = q.badFps >= 2;
+    const gpuTrigger = gpuKnown && q.badGpu >= (gpuMs > gpuHigh * 1.3 ? 1 : 2);
+    if (fpsTrigger || gpuTrigger) {
+      if (canReduce) {
+        reduce(gpuTrigger ? Math.sqrt(gpuTarget / gpuMs) : fps < 40 ? 0.82 : 0.9);
+        return;
+      }
+      // Масштаб уже на минимуме.
+      q.goodWindows = 0;
+      q.lowAtMin += 1;
+      if (q.lowAtMin >= 2) {
+        if (q.mode === 'auto' && q.tier !== 'eco') {
+          dropTier(now);
+        } else {
+          // Продолжительная перегрузка: принудительная пауза ~30 FPS на 18 с.
+          live.force30Until = now + 18000;
+          live.guardUntil = now + 18000;
+          live.perf.guard = true;
+          q.lastApply = now;
+          q.lowAtMin = 0;
+          q.badFps = 0;
+          q.badGpu = 0;
+        }
+      }
+      return;
+    }
+
     q.lowAtMin = 0;
-    q.lastApply = now + 500;
+    // Повышаем разрешение небольшими шагами (3.5%) только при устойчивом запасе:
+    // FPS выше 58.6 и GPU-время заметно ниже бюджета (или FPS > 59.2 без таймера).
+    const gpuHeadroom = gpuKnown ? gpuMs < gpuLow : fps > 59.2;
+    if (fps > 58.6 && gpuHeadroom) {
+      q.goodWindows += 1;
+      if (q.goodWindows >= 3) {
+        q.goodWindows = 0;
+        if (q.scale < q.preset.maxScale - 0.004) {
+          q.scale = Math.min(q.preset.maxScale, q.scale * 1.035);
+          q.lastApply = now;
+          syncQuality();
+        }
+      }
+    } else {
+      q.goodWindows = 0;
+    }
   };
 
   // Смена режима качества из интерфейса.
@@ -122,7 +241,7 @@ export function Director({ qualityMode }: DirectorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qualityMode]);
 
-  // Ввод, reduced-motion, видимость вкладки.
+  // Ввод, reduced-motion.
   useEffect(() => {
     const live = journey.live;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -166,7 +285,7 @@ export function Director({ qualityMode }: DirectorProps) {
 
   useFrame(() => {
     const live = journey.live;
-    const q = rt.current;
+    const q = rt.current!;
     const now = performance.now();
     const rawMs = lastTs.current > 0 ? Math.min(250, now - lastTs.current) : 16.7;
     lastTs.current = now;
@@ -216,75 +335,20 @@ export function Director({ qualityMode }: DirectorProps) {
     live.channels = camResult.s;
 
     // ── Контроль производительности ────────────────────────────────
-    const paused = live.perf.paused30;
-    if (paused) {
-      live.perf.fps = 30;
+    // fps в live.perf — фактическая частота отрисованных кадров (из PostPipeline),
+    // включая эко-режим: если на простое реально меньше ~25 FPS, снижаем нагрузку.
+    q.accMs += rawMs;
+    if (q.accMs >= q.windowMs) {
       q.accMs = 0;
-      q.accFrames = 0;
-      wasPaused.current = true;
-    } else {
-      const warmedUp = now - q.lastApply > 700;
-      if (!wasPaused.current && warmedUp && rawMs > 2) {
-        q.accMs += rawMs;
-        q.accFrames += 1;
-      }
-      wasPaused.current = false;
-
-      if (q.accMs >= q.windowMs && q.accFrames > 8) {
-        const fps = q.accFrames / (q.accMs / 1000);
-        live.perf.fps = fps;
-        live.perf.avgMs = q.accMs / q.accFrames;
-        q.accMs = 0;
-        q.accFrames = 0;
-
-        const gpuMs = live.perf.gpuMs;
-        const tooSlow = fps < 51.5 || (gpuMs > 0 && gpuMs > 14.2 && fps < 57.0);
-        if (tooSlow) {
-          q.goodWindows = 0;
-          if (q.scale > q.preset.minScale + 0.004) {
-            q.scale = Math.max(q.preset.minScale, q.scale * 0.9);
-            q.lowAtMin = 0;
-            q.lastApply = now; // короткая пауза после смены разрешения
-          } else {
-            q.lowAtMin += 1;
-            if (q.lowAtMin >= 3) {
-              if (q.mode === 'auto' && q.tier !== 'eco') {
-                dropTier(now);
-              } else {
-                // Продолжительная перегрузка: принудительная пауза-охлаждение 30 FPS.
-                live.force30Until = now + 18000;
-                live.guardUntil = now + 18000;
-                q.lastApply = now;
-                q.lowAtMin = 0;
-              }
-            }
-          }
-        } else {
-          q.lowAtMin = Math.max(0, q.lowAtMin - 1);
-          // Повышаем разрешение только при устойчивом запасе и по GPU-таймеру:
-          // это исключает «качели» масштаба на дисплеях 144 Гц.
-          const highFps = fps > 58.6;
-          const gpuHeadroom = gpuMs > 0 ? gpuMs < 9.6 : fps > 59.2;
-          if (highFps && gpuHeadroom) {
-            q.goodWindows += 1;
-            if (q.goodWindows >= 3) {
-              q.goodWindows = 0;
-              if (q.scale < q.preset.maxScale - 0.004) {
-                q.scale = Math.min(q.preset.maxScale, q.scale * 1.035);
-                q.lastApply = now;
-              }
-            }
-          } else {
-            q.goodWindows = 0;
-          }
-        }
-        syncQuality();
+      const settled = now - q.lastApply >= 900;
+      if (settled && !document.hidden) {
+        evaluateQuality(now, live.perf.paused30);
       }
     }
 
     // Итоговое динамическое разрешение.
     const maxDpr = q.preset.maxDpr;
-    const targetDpr = Math.max(0.35, Math.min(deviceDpr, maxDpr) * q.scale);
+    const targetDpr = Math.max(0.3, Math.min(deviceDpr, maxDpr) * q.scale);
     live.renderDpr = Math.round(targetDpr * 1000) / 1000;
     live.quality.mode = q.mode;
     live.quality.effective = q.tier;
