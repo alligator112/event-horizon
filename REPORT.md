@@ -1,9 +1,11 @@
 # EVENT HORIZON — отчёт о реализации и тестировании
 
 **Проект:** EVENT HORIZON — DeepSeek (локальная папка проекта)  
+**Репозиторий:** https://github.com/alligator112/event-horizon (публичный)  
+**Живой сайт (GitHub Pages):** https://alligator112.github.io/event-horizon/  
 **Дата итогового теста:** 26.12.2026  
 **Сборка:** Vite 8.4.6 → `dist/` (JS 1.39 МБ / 397 КБ gzip, CSS 52 КБ / 11.7 КБ gzip + локальные шрифты)  
-**Итог:** сайт реализован полностью, продакшн-сборка проходит 36/36 функциональных и 13/13 мобильных проверок; на целевом ноутбуке в 1920×1080 авто-режим выдаёт 121–135 FPS в тяжёлых главах при GPU-времени кадра 7.3–8.0 мс (дисплей 144 Гц).
+**Итог:** сайт реализован полностью и опубликован на GitHub Pages с автодеплоем при push в `main`; продакшн-сборка проходит 36/36 функциональных, 13/13 мобильных проверок и 9/9 проверок боевого URL; на целевом ноутбуке в 1920×1080 авто-режим выдаёт 121–135 FPS в тяжёлых главах при GPU-времени кадра 7.3–8.0 мс (дисплей 144 Гц).
 
 ---
 
@@ -146,6 +148,16 @@
 
 `npm run build` (`tsc --noEmit && vite build`) проходит без ошибок и предупреждений TypeScript. Продакшн-ассеты раздаются `vite preview`; все проверки и финальные скриншоты сделаны именно на продакшн-сборке.
 
+### Публикация на GitHub и обновление сайта
+
+* **Репозиторий создан** через браузер пользователя (Chrome, аккаунт `alligator112`): https://github.com/alligator112/event-horizon — публичный, ветка `main`, один стартовый коммит с исходниками, скриншотами, отчётами и скриптами (48 файлов; `node_modules/`, `dist/`, `logs/` в `.gitignore`).
+* **GitHub Pages** включён в настройках репозитория (Settings → Pages → Source: **GitHub Actions**), HTTPS принудительно включён. Адрес сайта: **https://alligator112.github.io/event-horizon/**.
+* **Автодеплой:** workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) запускается на каждый `push` в `main` и вручную (`workflow_dispatch`): `checkout` → `setup-node` (Node 22, кэш npm) → `npm ci` → `npm run build` → `configure-pages` → `upload-pages-artifact` (`dist/`) → `deploy-pages` (environment `github-pages`). Используются актуальные мажоры действий: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5` (первый прогон на `@v4/@v5/@v3/@v4` прошёл успешно, но дал аннотацию о устаревании Node 20 в рантайме действий — мажоры обновлены, второй прогон прошёл без аннотаций).
+* **Относительные пути:** в `vite.config.ts` добавлено `base: './'`, поэтому сборка с одинаковыми относительными ссылками на ассеты (`./assets/...`) работает и локально, и в подпапке `/event-horizon/`. После изменения base продакшн-сборка повторно проверена локально: `qa:functional` — 36/36, `qa:mobile` — 13/13.
+* **Как обновлять сайт:** изменить код/текст → `git add -A && git commit -m "..." && git push` → Actions пересобирает и публикует сайт за ~30–60 секунд. Ход виден на вкладке Actions, история деплоев — в Environment `github-pages`.
+* **Проверка боевого URL:** `npm run qa:live` (`scripts/qa-live.mjs`) открывает https://alligator112.github.io/event-horizon/ в реальном Chrome и проверяет: HTTP 200 по HTTPS, загрузку приложения и шрифтов, живой WebGL2-контекст, прокрутку колёсами вперёд и назад (дистанция камеры 14.5 → 44.2 Rs), достижение финала клавишей `End` (D = 7.55 Rs, shadowR = 0.719), надпись и кнопку «Повторить путешествие», возврат к началу, отсутствие 404 и ошибок в консоли. Результат — **9/9** (`reports/qa-live.json`), скриншот финального кадра боевого сайта — `reports/live-final.png`.
+* **Ограничения публикации:** сайт статический, серверная часть не требуется; на бесплатном тарифе GitHub Pages репозиторий и сайт публичны; первый деплой может занимать до нескольких минут из-за прогрева Pages CDN.
+
 ---
 
 ## 4. Научные факты и художественные допущения
@@ -186,11 +198,15 @@
 
 | Что | Где |
 |---|---|
+| Живой сайт | https://alligator112.github.io/event-horizon/ |
+| Репозиторий | https://github.com/alligator112/event-horizon |
 | Исходный код | `src/`, `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` |
-| Продакшн-сборка | `dist/` |
+| Автодеплой на GitHub Pages | `.github/workflows/deploy.yml` |
+| Продакшн-сборка (локально, в git не коммитится) | `dist/` |
 | Финальные скриншоты (1920×1080 и mobile) | `screenshots/00-loader.png` … `screenshots/12-mobile-horizon.png` |
 | Функциональный QA | `reports/qa-functional.json` (36/36) |
 | Мобильный QA | `reports/qa-mobile.json` (13/13) |
 | Производительность | `reports/perf-benchmark.json` |
-| Скрипты проверки и съёмки | `scripts/capture.mjs`, `scripts/qa-functional.mjs`, `scripts/qa-mobile.mjs`, `scripts/qa-perf.mjs` |
-| Инструкция запуска | `README.md` |
+| Проверка боевого сайта | `reports/qa-live.json` (9/9), `reports/live-final.png` |
+| Скрипты проверки и съёмки | `scripts/capture.mjs`, `scripts/qa-functional.mjs`, `scripts/qa-mobile.mjs`, `scripts/qa-perf.mjs`, `scripts/qa-live.mjs` |
+| Инструкция запуска и обновления | `README.md` |

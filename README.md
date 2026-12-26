@@ -1,5 +1,9 @@
 # EVENT HORIZON — До горизонта событий
 
+**Живой сайт (GitHub Pages):** https://alligator112.github.io/event-horizon/  
+**Репозиторий:** https://github.com/alligator112/event-horizon  
+**Статус публикации:** [![Deploy site to GitHub Pages](https://github.com/alligator112/event-horizon/actions/workflows/deploy.yml/badge.svg)](https://github.com/alligator112/event-horizon/actions/workflows/deploy.yml)
+
 Кинематографический интерактивный 3D-сайт: путешествие к чёрной дыре в пяти главах. Один полноэкранный WebGL2-холст, полностью процедурный космос, собственные GLSL-шейдеры, синхронизированные с прокруткой камера, свет, плазма, частицы и текст.
 
 Никаких видео, картинок-подложек, готовых 3D-сцен, платных API или облачного рендера. Вся графика считается в реальном времени на видеокарте пользователя.
@@ -16,6 +20,44 @@
 | **Качество и телеметрия** | **Мобильная версия, финал** |
 
 Больше кадров — в папке [`screenshots/`](screenshots), сырые результаты проверок — в [`reports/`](reports), подробности — в [`REPORT.md`](REPORT.md).
+
+---
+
+## Публикация и обновление сайта (GitHub Pages)
+
+Сайт публикуется автоматически из ветки `main` через GitHub Actions — вручную собирать и загружать `dist/` не нужно:
+
+```
+push в main  →  Actions «Deploy site to GitHub Pages»
+             →  npm ci && npm run build (Node 22, Ubuntu)
+             →  dist/ загружается как Pages-артефакт и разворачивается на GitHub Pages
+```
+
+* Workflow: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Источник Pages в настройках репозитория — **GitHub Actions**.
+* В `vite.config.ts` задано `base: './'` — сборка использует относительные пути к ассетам и одинаково работает локально и в подпапке `/event-horizon/`.
+* `dist/` и `node_modules/` в репозиторий не коммитятся (см. `.gitignore`) — их собирает CI.
+
+**Как обновить сайт после правок кода или текста:**
+
+```powershell
+# в папке проекта
+git add -A
+git commit -m "Кратко: что изменилось"
+git push
+```
+
+Через ~30–60 секунд сайт обновится. Ход сборки и деплоя виден на вкладке **Actions** репозитория; повторный запуск без изменений кода — кнопка **Run workflow** (`workflow_dispatch`). Если поменяли только контент (текст глав, картинки в `screenshots/`, README), достаточно тех же трёх команд — сайт пересоберётся из нового коммита.
+
+**Проверка опубликованного сайта:**
+
+```powershell
+npm run qa:live
+# открывает https://alligator112.github.io/event-horizon/ в реальном Chrome,
+# проверяет загрузку, WebGL, прокрутку вперёд/назад, финальный кадр, кнопку «Повторить путешествие»,
+# отсутствие 404 и ошибок в консоли; результат — reports/qa-live.json и reports/live-final.png
+```
+
+Первый деплой и последующие обновления проверены: workflow завершается успешно, `qa:live` проходит 9/9 на боевом URL.
 
 ---
 
@@ -37,7 +79,7 @@ npm run preview
 # открыть http://127.0.0.1:4173/
 ```
 
-Сборка уже лежит в `dist/`. Все шрифты и библиотеки локальные — в рантайме внешние сети не используются.
+Продакшн-сборка уже лежит в `dist/` (в git не коммитится — на GitHub Pages её собирает CI). Все шрифты и библиотеки локальные — в рантайме внешние сети не используются.
 
 > **Ноутбуки с двумя видеокартами.** На целевом ноутбуке Chrome по умолчанию выбрал встроенную Intel Iris Xe, поэтому для замеров он запускался с флагом `--force_high_performance_gpu` (на RTX 3050 Laptop). Системные настройки не менялись. Если ваш Chrome использует встроенную графику, включите для него «Высокая производительность» в параметрах графики Windows или запустите ярлык с этим флагом. Сайт всё равно адаптируется: авто-режим снижает разрешение, при необходимости понижает уровень качества и включает эко-паузу.
 
@@ -103,6 +145,9 @@ scripts/
   qa-functional.mjs           36 функциональных проверок в реальном Chrome
   qa-mobile.mjs               13 проверок мобильного UX и touch-свайпов
   qa-perf.mjs                 замеры FPS, GPU-времени, температуры и режимов качества
+  qa-live.mjs                 проверка опубликованного сайта на GitHub Pages (9 проверок)
+.github/
+  workflows/deploy.yml        CI: сборка и автодеплой на GitHub Pages при push в main
 ```
 
 Стек: Vite 8, React 19, TypeScript 5.9, Three.js 0.188, `@react-three/fiber` 9, GSAP ScrollTrigger, Lenis, собственные GLSL-шейдеры, Web Audio. Шрифты: Cormorant Garamond, Golos Text, JetBrains Mono (пакеты `@fontsource`, OFL).
@@ -150,6 +195,7 @@ scripts/
 npm run qa:functional   # 36 проверок: загрузка, колесо вперёд/назад, главы, финал, повтор, панели, звук, HUD, эко-режим
 npm run qa:mobile       # 13 проверок: iPhone-профиль, touch-свайпы, вёрстка, панели, кнопка финала
 npm run qa:perf         # FPS, GPU-время, температура, все режимы качества (≈2.5 минуты)
+npm run qa:live         # 9 проверок опубликованного сайта на GitHub Pages (https://alligator112.github.io/event-horizon/)
 npm run shots           # пересъёмка финальных скриншотов в screenshots/
 ```
 
@@ -164,7 +210,9 @@ npm run qa:perf
 npm run shots
 ```
 
-Результаты последнего прогона: `reports/qa-functional.json` — 36/36, `reports/qa-mobile.json` — 13/13, `reports/perf-benchmark.json`. Единственное сообщение в консоли — предупреждение `THREE.Clock: This module has been deprecated` из библиотеки R3F; ошибок JavaScript/WebGL нет.
+Результаты последнего прогона: `reports/qa-functional.json` — 36/36, `reports/qa-mobile.json` — 13/13, `reports/perf-benchmark.json`, `reports/qa-live.json` — 9/9 (боевой URL GitHub Pages). Единственное сообщение в консоли — предупреждение `THREE.Clock: This module has been deprecated` из библиотеки R3F; ошибок JavaScript/WebGL нет.
+
+После публикации продакшн-сборка с относительным `base: './'` повторно проверена локально (`qa:functional` — 36/36, `qa:mobile` — 13/13) и на GitHub Pages (`qa:live` — 9/9, скриншот финального кадра боевого сайта — `reports/live-final.png`).
 
 ---
 

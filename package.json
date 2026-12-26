@@ -12,7 +12,8 @@
     "shots": "node scripts/capture.mjs",
     "qa:functional": "node scripts/qa-functional.mjs",
     "qa:mobile": "node scripts/qa-mobile.mjs",
-    "qa:perf": "node scripts/qa-perf.mjs"
+    "qa:perf": "node scripts/qa-perf.mjs",
+    "qa:live": "node scripts/qa-live.mjs"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "^6.0.0",

@@ -1,0 +1,68 @@
+{
+  "at": "2026-12-26T22:38:55.422Z",
+  "url": "https://alligator112.github.io/event-horizon/",
+  "failed": 0,
+  "results": [
+    {
+      "name": "live URL responds 200 over HTTPS",
+      "ok": true,
+      "detail": "200 https://alligator112.github.io/event-horizon/"
+    },
+    {
+      "name": "app boots, title & hero rendered",
+      "ok": true,
+      "detail": "EVENT HORIZON — До горизонта событий"
+    },
+    {
+      "name": "WebGL2 context alive, fonts loaded",
+      "ok": true,
+      "detail": "fonts=Cormorant Garamond, Golos Text Variable, JetBrains Mono Variable; runway=9288px"
+    },
+    {
+      "name": "wheel scroll drives the 3D journey",
+      "ok": true,
+      "detail": "y=3200, p=0.390, D=14.5 Rs"
+    },
+    {
+      "name": "reverse scroll works",
+      "ok": true,
+      "detail": "y 3200 → 1220, D 14.5 → 44.2"
+    },
+    {
+      "name": "final frame with caption & restart button",
+      "ok": true,
+      "detail": "D=7.55, shadowR=0.719"
+    },
+    {
+      "name": "restart button returns to the beginning",
+      "ok": true,
+      "detail": "p=0.0000, y=0"
+    },
+    {
+      "name": "no network failures / 404 assets",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no JS/WebGL errors in console",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "info": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU (0x000025A2) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "title": "EVENT HORIZON — До горизонта событий",
+    "h1": "EVENT HORIZON",
+    "progress": 0,
+    "chapter": 0,
+    "fonts": [
+      "Cormorant Garamond",
+      "Golos Text Variable",
+      "JetBrains Mono Variable"
+    ],
+    "scrollH": 9288
+  },
+  "logs": [
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+  ]
+}

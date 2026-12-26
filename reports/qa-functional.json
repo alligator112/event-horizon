@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-26T22:05:28.878Z",
+  "at": "2026-12-26T22:37:46.571Z",
   "url": "http://127.0.0.1:4173/",
   "failed": 0,
   "results": [
@@ -26,7 +26,7 @@
     {
       "name": "wheel down moves journey forward smoothly",
       "ok": true,
-      "detail": "scrollY=4160, progress=0.507, maxStep=0.045"
+      "detail": "scrollY=4160, progress=0.507, maxStep=0.044"
     },
     {
       "name": "camera distance decreases while approaching",
@@ -96,7 +96,7 @@
     {
       "name": "quality popover opens with live stats",
       "ok": true,
-      "detail": "FPS=56"
+      "detail": "FPS=143"
     },
     {
       "name": "scroll locked while popover open",
@@ -156,17 +156,17 @@
     {
       "name": "H toggles performance HUD",
       "ok": true,
-      "detail": "HUD FPS 59 КАДР 17.0 МС GPU 9.3 МС БУФЕР 1315 × 740 МАСШТАБ 0.69× РЕЖИМ BAL · 140"
+      "detail": "HUD FPS 144 КАДР 6.9 МС GPU 3.7 МС БУФЕР 1868 × 1051 МАСШТАБ 0.97× РЕЖИМ BAL · 140"
     },
     {
       "name": "IDLE eco mode drops to 30 FPS after ~6s",
       "ok": true,
-      "detail": "active fps=56.8 → eco=true/30, idleFor=7433ms, vel=0.0000"
+      "detail": "active fps=144.1 → eco=true/30, idleFor=7417ms, vel=0.0000"
     },
     {
       "name": "pointer movement wakes full frame rate",
       "ok": true,
-      "detail": "eco=false, rendered=78, fps=45.9"
+      "detail": "eco=false, rendered=248, fps=144.4"
     },
     {
       "name": "no NaN/Infinity in simulation state",
@@ -194,29 +194,29 @@
     "scrollHeight": 9288,
     "innerHeight": 1080,
     "canvas": [
-      1461,
-      821
+      1624,
+      913
     ],
     "snap": {
       "progress": 0,
       "target": 0,
       "velocity": 0,
-      "lastInteraction": 8922.200000047684,
-      "idleFor": 3304.5,
+      "lastInteraction": 9512.099999904633,
+      "idleFor": 3386.300000190735,
       "chapter": 0,
       "distance": 184.99999999999991,
       "azimuth": 342,
       "elevation": 12.5,
       "shadowR": 0.036489539331013565,
-      "bhNdcX": 0.42954586042371257,
-      "bhNdcY": 0.23127421921064506,
-      "fps": 54.47655140154372,
-      "avgMs": 18.3565217377483,
-      "gpuMs": 87.82384573056517,
-      "scale": 0.7614,
-      "dpr": 0.761,
-      "bufferW": 1461,
-      "bufferH": 822,
+      "bhNdcX": 0.42956543044981277,
+      "bhNdcY": 0.23127162490263947,
+      "fps": 68.05412676802638,
+      "avgMs": 14.69418604706609,
+      "gpuMs": 41.00678575790265,
+      "scale": 0.846,
+      "dpr": 0.846,
+      "bufferW": 1624,
+      "bufferH": 914,
       "effectiveTier": "balanced",
       "mode": "auto",
       "steps": 140,
@@ -225,7 +225,7 @@
       "paused30": false,
       "guard": false,
       "reducedMotion": false,
-      "renderCount": 168,
+      "renderCount": 202,
       "viewportW": 1920,
       "viewportH": 1080,
       "mobile": false
@@ -234,23 +234,23 @@
   "finalSnap": {
     "progress": 0.03630604288499025,
     "target": 0.03630604288499025,
-    "velocity": 2.23357244464899e-29,
-    "lastInteraction": 69193.90000009537,
-    "idleFor": 1718.3999998569489,
+    "velocity": 7.713900242025172e-30,
+    "lastInteraction": 69542.79999995232,
+    "idleFor": 1712.2000000476837,
     "chapter": 0,
     "distance": 141.3445042399192,
     "azimuth": 347.0417526887696,
     "elevation": 12.911743408858612,
     "shadowR": 0.04695274340590796,
-    "bhNdcX": 0.40044660959893946,
-    "bhNdcY": 0.21967730019924794,
-    "fps": 45.915136169060816,
-    "avgMs": 21.779310341539055,
-    "gpuMs": 8.605384779758602,
-    "scale": 0.55,
-    "dpr": 0.55,
-    "bufferW": 1056,
-    "bufferH": 594,
+    "bhNdcX": 0.4003954394753332,
+    "bhNdcY": 0.2196259205584404,
+    "fps": 144.43025853264683,
+    "avgMs": 6.923756906340794,
+    "gpuMs": 3.975909806664707,
+    "scale": 1,
+    "dpr": 1,
+    "bufferW": 1920,
+    "bufferH": 1080,
     "effectiveTier": "balanced",
     "mode": "auto",
     "steps": 140,
@@ -259,7 +259,7 @@
     "paused30": false,
     "guard": false,
     "reducedMotion": false,
-    "renderCount": 3544,
+    "renderCount": 7015,
     "viewportW": 1920,
     "viewportH": 1080,
     "mobile": false
