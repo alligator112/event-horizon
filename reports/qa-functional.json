@@ -1,0 +1,267 @@
+{
+  "at": "2026-12-26T22:05:28.878Z",
+  "url": "http://127.0.0.1:4173/",
+  "failed": 0,
+  "results": [
+    {
+      "name": "WebGL2 + NVIDIA renderer",
+      "ok": true,
+      "detail": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU (0x000025A2) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "name": "title & hero heading",
+      "ok": true,
+      "detail": "EVENT HORIZON — До горизонта событий | EVENT HORIZON"
+    },
+    {
+      "name": "scroll runway > 7 screens",
+      "ok": true,
+      "detail": "9288px / 1080px"
+    },
+    {
+      "name": "initial progress = 0, chapter 01",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wheel down moves journey forward smoothly",
+      "ok": true,
+      "detail": "scrollY=4160, progress=0.507, maxStep=0.045"
+    },
+    {
+      "name": "camera distance decreases while approaching",
+      "ok": true,
+      "detail": "D=11.9 Rs"
+    },
+    {
+      "name": "hint hidden after start",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wheel up reverses along the same path",
+      "ok": true,
+      "detail": "scrollY 4160 → 1520, p 0.507 → 0.185"
+    },
+    {
+      "name": "camera moves back outward",
+      "ok": true,
+      "detail": "D=11.9 → 32.8"
+    },
+    {
+      "name": "Home key returns to start",
+      "ok": true,
+      "detail": "p=0.0000, y=0"
+    },
+    {
+      "name": "key 3 jumps to chapter 03",
+      "ok": true,
+      "detail": "p=0.435, rail=03"
+    },
+    {
+      "name": "chapter 03 text fully revealed",
+      "ok": true,
+      "detail": "opacity=1.00"
+    },
+    {
+      "name": "rail click → chapter 04 + callouts",
+      "ok": true,
+      "detail": "p=0.670, callouts=1.00"
+    },
+    {
+      "name": "End reaches final chapter",
+      "ok": true,
+      "detail": "p=1.0000, D=7.55 Rs"
+    },
+    {
+      "name": "final frame complete & button visible",
+      "ok": true,
+      "detail": "opacity=1.00"
+    },
+    {
+      "name": "final camera is near horizon (D ≈ 7.55 Rs, black shadow)",
+      "ok": true,
+      "detail": "D=7.55, shadowR=0.719"
+    },
+    {
+      "name": "mouse parallax shifts projected BH",
+      "ok": true,
+      "detail": "Δx=0.0023, Δy=0.0073"
+    },
+    {
+      "name": "«Повторить путешествие» returns to start",
+      "ok": true,
+      "detail": "p=0.0000, y=0"
+    },
+    {
+      "name": "quality popover opens with live stats",
+      "ok": true,
+      "detail": "FPS=56"
+    },
+    {
+      "name": "scroll locked while popover open",
+      "ok": true,
+      "detail": "0 → 0"
+    },
+    {
+      "name": "eco mode applies 108 ray steps & 1050 dust",
+      "ok": true,
+      "detail": "eco/108/1050/chip=Eco"
+    },
+    {
+      "name": "cinematic mode applies 168 ray steps & 2800 dust",
+      "ok": true,
+      "detail": "cinematic/168/2800/chip=Cine"
+    },
+    {
+      "name": "auto mode restored",
+      "ok": true,
+      "detail": "balanced"
+    },
+    {
+      "name": "Escape closes popover",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "scroll resumes after closing popover",
+      "ok": true,
+      "detail": "0 → 297"
+    },
+    {
+      "name": "info drawer contains dossier & disclaimers",
+      "ok": true,
+      "detail": "1542 chars"
+    },
+    {
+      "name": "scroll locked while info drawer open",
+      "ok": true,
+      "detail": "298 → 298"
+    },
+    {
+      "name": "Escape closes drawer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sound toggle turns procedural ambient on",
+      "ok": true,
+      "detail": "{\"pressed\":\"true\",\"on\":true,\"text\":\"ЗВУК ВКЛ\"}"
+    },
+    {
+      "name": "sound toggle turns ambient off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "H toggles performance HUD",
+      "ok": true,
+      "detail": "HUD FPS 59 КАДР 17.0 МС GPU 9.3 МС БУФЕР 1315 × 740 МАСШТАБ 0.69× РЕЖИМ BAL · 140"
+    },
+    {
+      "name": "IDLE eco mode drops to 30 FPS after ~6s",
+      "ok": true,
+      "detail": "active fps=56.8 → eco=true/30, idleFor=7433ms, vel=0.0000"
+    },
+    {
+      "name": "pointer movement wakes full frame rate",
+      "ok": true,
+      "detail": "eco=false, rendered=78, fps=45.9"
+    },
+    {
+      "name": "no NaN/Infinity in simulation state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no JavaScript / WebGL errors in console",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no uncaught page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "console": [
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+  ],
+  "glInfo": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU (0x000025A2) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "title": "EVENT HORIZON — До горизонта событий",
+    "h1": "EVENT HORIZON",
+    "scrollHeight": 9288,
+    "innerHeight": 1080,
+    "canvas": [
+      1461,
+      821
+    ],
+    "snap": {
+      "progress": 0,
+      "target": 0,
+      "velocity": 0,
+      "lastInteraction": 8922.200000047684,
+      "idleFor": 3304.5,
+      "chapter": 0,
+      "distance": 184.99999999999991,
+      "azimuth": 342,
+      "elevation": 12.5,
+      "shadowR": 0.036489539331013565,
+      "bhNdcX": 0.42954586042371257,
+      "bhNdcY": 0.23127421921064506,
+      "fps": 54.47655140154372,
+      "avgMs": 18.3565217377483,
+      "gpuMs": 87.82384573056517,
+      "scale": 0.7614,
+      "dpr": 0.761,
+      "bufferW": 1461,
+      "bufferH": 822,
+      "effectiveTier": "balanced",
+      "mode": "auto",
+      "steps": 140,
+      "dust": 2000,
+      "eco": false,
+      "paused30": false,
+      "guard": false,
+      "reducedMotion": false,
+      "renderCount": 168,
+      "viewportW": 1920,
+      "viewportH": 1080,
+      "mobile": false
+    }
+  },
+  "finalSnap": {
+    "progress": 0.03630604288499025,
+    "target": 0.03630604288499025,
+    "velocity": 2.23357244464899e-29,
+    "lastInteraction": 69193.90000009537,
+    "idleFor": 1718.3999998569489,
+    "chapter": 0,
+    "distance": 141.3445042399192,
+    "azimuth": 347.0417526887696,
+    "elevation": 12.911743408858612,
+    "shadowR": 0.04695274340590796,
+    "bhNdcX": 0.40044660959893946,
+    "bhNdcY": 0.21967730019924794,
+    "fps": 45.915136169060816,
+    "avgMs": 21.779310341539055,
+    "gpuMs": 8.605384779758602,
+    "scale": 0.55,
+    "dpr": 0.55,
+    "bufferW": 1056,
+    "bufferH": 594,
+    "effectiveTier": "balanced",
+    "mode": "auto",
+    "steps": 140,
+    "dust": 2000,
+    "eco": false,
+    "paused30": false,
+    "guard": false,
+    "reducedMotion": false,
+    "renderCount": 3544,
+    "viewportW": 1920,
+    "viewportH": 1080,
+    "mobile": false
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "at": "2026-12-26T22:10:40.310Z",
+  "failed": 0,
+  "results": [
+    {
+      "name": "mobile auto-selects eco tier (108 steps / 1050 dust)",
+      "ok": true,
+      "detail": "eco/108/1050, buf=453x980"
+    },
+    {
+      "name": "no horizontal overflow on 390px viewport",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "hero title fits mobile width",
+      "ok": true,
+      "detail": "left=22, right=336.7"
+    },
+    {
+      "name": "desktop rail & telemetry hidden on mobile",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "touch swipes move journey forward",
+      "ok": true,
+      "detail": "y=3623, p=0.565, D=17.3"
+    },
+    {
+      "name": "touch swipes reverse journey",
+      "ok": true,
+      "detail": "y 3623 → 0, p 0.565 → 0.000"
+    },
+    {
+      "name": "mobile final screen visible & fits",
+      "ok": true,
+      "detail": "btn=[93..297], title=[22..368], D=12.2"
+    },
+    {
+      "name": "mobile portrait composition pulls camera back",
+      "ok": true,
+      "detail": "D=12.23, shadowR=0.442"
+    },
+    {
+      "name": "tap on «Повторить путешествие» returns to start",
+      "ok": true,
+      "detail": "p=0.000, y=0"
+    },
+    {
+      "name": "quality popover fits mobile viewport",
+      "ok": true,
+      "detail": "rect=[12,62..378,755] h=691/691"
+    },
+    {
+      "name": "mobile quality switch works",
+      "ok": true,
+      "detail": "balanced/140"
+    },
+    {
+      "name": "dossier drawer usable on mobile",
+      "ok": true,
+      "detail": "rect=[0..390]"
+    },
+    {
+      "name": "no errors on mobile",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "logs": [
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+  ],
+  "init": {
+    "snap": {
+      "progress": 0,
+      "target": 0,
+      "velocity": 0,
+      "lastInteraction": 9626.600000143051,
+      "idleFor": 3607.5999999046326,
+      "chapter": 0,
+      "distance": 233.09999999999988,
+      "azimuth": 342,
+      "elevation": 12.5,
+      "shadowR": 0.028975136055812836,
+      "bhNdcX": 0.11005149133909137,
+      "bhNdcY": -0.2901886334499713,
+      "fps": 141.62953530632265,
+      "avgMs": 7.060674158374915,
+      "gpuMs": 1.991525833605115,
+      "scale": 0.86,
+      "dpr": 1.161,
+      "bufferW": 453,
+      "bufferH": 980,
+      "effectiveTier": "eco",
+      "mode": "auto",
+      "steps": 108,
+      "dust": 1050,
+      "eco": false,
+      "paused30": false,
+      "guard": false,
+      "reducedMotion": false,
+      "renderCount": 498,
+      "viewportW": 390,
+      "viewportH": 844,
+      "mobile": true
+    },
+    "overflow": 0,
+    "heroTitle": {
+      "left": 22,
+      "right": 336.671875,
+      "width": 314.671875
+    },
+    "railHidden": "none",
+    "telHidden": "none"
+  }
+}
