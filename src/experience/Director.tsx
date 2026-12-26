@@ -181,12 +181,13 @@ export function Director({ qualityMode }: DirectorProps) {
     }
 
     // Активный режим: цель 60 FPS.
-    // Бюджеты GPU-времени: облегчённый профиль (встроенная графика) — до 13.4 мс,
-    // полный (дискретные видеокарты) — до 11.5 мс.
+    // Бюджеты GPU-времени: облегчённый профиль (встроенная графика) — до 12.8 мс
+    // (оставляем запас на композитинг и презентацию кадра), полный (дискретные
+    // видеокарты) — до 11.5 мс.
     const low = q.preset.lowCost;
-    const gpuHigh = low ? 13.4 : 11.5;
-    const gpuTarget = low ? 12.0 : 10.0;
-    const gpuLow = low ? 10.6 : 8.6;
+    const gpuHigh = low ? 12.8 : 11.5;
+    const gpuTarget = low ? 11.4 : 10.0;
+    const gpuLow = low ? 9.8 : 8.6;
 
     if (fps < 51.5) q.badFps += 1;
     else q.badFps = 0;

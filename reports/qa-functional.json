@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-26T23:27:50.645Z",
+  "at": "2026-12-26T23:52:16.233Z",
   "url": "http://127.0.0.1:4173/",
   "failed": 0,
   "results": [
@@ -26,7 +26,7 @@
     {
       "name": "wheel down moves journey forward smoothly",
       "ok": true,
-      "detail": "scrollY=4160, progress=0.507, maxStep=0.041"
+      "detail": "scrollY=4160, progress=0.507, maxStep=0.044"
     },
     {
       "name": "camera distance decreases while approaching",
@@ -96,7 +96,7 @@
     {
       "name": "quality popover opens with live stats",
       "ok": true,
-      "detail": "FPS=145"
+      "detail": "FPS=143"
     },
     {
       "name": "scroll locked while popover open",
@@ -136,7 +136,7 @@
     {
       "name": "scroll locked while info drawer open",
       "ok": true,
-      "detail": "297 → 297"
+      "detail": "298 → 298"
     },
     {
       "name": "Escape closes drawer",
@@ -156,17 +156,17 @@
     {
       "name": "H toggles performance HUD",
       "ok": true,
-      "detail": "HUD FPS 146 КАДР 6.8 МС GPU 4.5 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
+      "detail": "HUD FPS 144 КАДР 6.9 МС GPU 4.0 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
     },
     {
       "name": "IDLE eco mode drops to ~30 FPS after ~6s (measured, not forced)",
       "ok": true,
-      "detail": "active fps=144.3 → eco=true, measured fps=28.9, avgFrame=34.6ms, idleFor=7420ms"
+      "detail": "active fps=143.4 → eco=true, measured fps=28.9, avgFrame=34.6ms, idleFor=7417ms"
     },
     {
       "name": "pointer movement wakes full frame rate",
       "ok": true,
-      "detail": "eco=false, rendered=247, fps=144.1"
+      "detail": "eco=false, rendered=251, fps=143.3"
     },
     {
       "name": "no NaN/Infinity in simulation state",
@@ -201,18 +201,18 @@
       "progress": 0,
       "target": 0,
       "velocity": 0,
-      "lastInteraction": 11463.200000047684,
-      "idleFor": 3214.0999999046326,
+      "lastInteraction": 14211.700000047684,
+      "idleFor": 3189.4000000953674,
       "chapter": 0,
       "distance": 184.99999999999991,
       "azimuth": 342,
       "elevation": 12.5,
       "shadowR": 0.036489539331013565,
-      "bhNdcX": 0.4295666376915405,
-      "bhNdcY": 0.23127146119353845,
-      "fps": 143.60887516127224,
-      "avgMs": 6.963357932279629,
-      "gpuMs": 3.6002717162480575,
+      "bhNdcX": 0.42956191981718495,
+      "bhNdcY": 0.23127209853577144,
+      "fps": 144.38711558647395,
+      "avgMs": 6.925825728550526,
+      "gpuMs": 2.1085317377358956,
       "scale": 0.7143999999999999,
       "dpr": 0.714,
       "bufferW": 1371,
@@ -225,7 +225,7 @@
       "paused30": false,
       "guard": false,
       "reducedMotion": false,
-      "renderCount": 436,
+      "renderCount": 443,
       "viewportW": 1920,
       "viewportH": 1080,
       "mobile": false,
@@ -235,21 +235,21 @@
     }
   },
   "finalSnap": {
-    "progress": 0.03618421052631579,
-    "target": 0.03618421052631579,
-    "velocity": 7.808115172703593e-30,
-    "lastInteraction": 70819.70000004768,
-    "idleFor": 1711.3999998569489,
+    "progress": 0.03630604288499025,
+    "target": 0.03630604288499025,
+    "velocity": 8.518866838057406e-30,
+    "lastInteraction": 73319.60000014305,
+    "idleFor": 1731.6999998092651,
     "chapter": 0,
-    "distance": 141.47611987181406,
-    "azimuth": 347.024910058296,
-    "elevation": 12.910302671307694,
-    "shadowR": 0.046912590993412495,
-    "bhNdcX": 0.4004462786240209,
-    "bhNdcY": 0.21968607956540392,
-    "fps": 143.9526712605077,
-    "avgMs": 6.946727637935415,
-    "gpuMs": 3.95445899498168,
+    "distance": 141.3445042399192,
+    "azimuth": 347.0417526887696,
+    "elevation": 12.911743408858612,
+    "shadowR": 0.04695274340590796,
+    "bhNdcX": 0.40038322295329654,
+    "bhNdcY": 0.21962023435183903,
+    "fps": 145.21763041182524,
+    "avgMs": 6.886216206421234,
+    "gpuMs": 3.9652570589357854,
     "scale": 1,
     "dpr": 1,
     "bufferW": 1920,
@@ -262,7 +262,7 @@
     "paused30": false,
     "guard": false,
     "reducedMotion": false,
-    "renderCount": 8350,
+    "renderCount": 8390,
     "viewportW": 1920,
     "viewportH": 1080,
     "mobile": false,
