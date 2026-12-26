@@ -30,6 +30,9 @@ interface QualityRuntime {
   badGpu: number;
   /** Последовательные окна перегрузки на минимальном масштабе. */
   lowAtMin: number;
+  /** Счётчики кадров окна: нужны, чтобы отличить перегрузку от троттлинга браузера. */
+  frameCount: number;
+  longFrames: number;
   lastApply: number;
 }
 
@@ -69,6 +72,8 @@ export function Director({ qualityMode }: DirectorProps) {
       badFps: 0,
       badGpu: 0,
       lowAtMin: 0,
+      frameCount: 0,
+      longFrames: 0,
       lastApply: 0,
     };
   }
@@ -94,6 +99,8 @@ export function Director({ qualityMode }: DirectorProps) {
     q.badFps = 0;
     q.badGpu = 0;
     q.lowAtMin = 0;
+    q.frameCount = 0;
+    q.longFrames = 0;
     q.lastApply = now;
   };
 
@@ -338,10 +345,21 @@ export function Director({ qualityMode }: DirectorProps) {
     // fps в live.perf — фактическая частота отрисованных кадров (из PostPipeline),
     // включая эко-режим: если на простое реально меньше ~25 FPS, снижаем нагрузку.
     q.accMs += rawMs;
+    q.frameCount += 1;
+    if (rawMs > 150) q.longFrames += 1;
     if (q.accMs >= q.windowMs) {
       q.accMs = 0;
-      const settled = now - q.lastApply >= 900;
-      if (settled && !document.hidden) {
+      // Если больше половины кадров окна пришли с интервалом > 150 мс (свёрнутое
+      // или перекрытое окно, троттлинг rAF браузером, а не нехватка GPU) — не
+      // оцениваем окно и не сбрасываем качество.
+      const throttled = q.longFrames * 2 > q.frameCount && q.frameCount > 0;
+      q.frameCount = 0;
+      q.longFrames = 0;
+      if (throttled || document.hidden) {
+        q.badFps = 0;
+        q.badGpu = 0;
+        q.goodWindows = 0;
+      } else if (now - q.lastApply >= 900) {
         evaluateQuality(now, live.perf.paused30);
       }
     }
