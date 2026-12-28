@@ -81,7 +81,7 @@ npm run qa:live
 # режим фильма, отсутствие 404 и ошибок в консоли; результат — reports/qa-live.json и reports/live-final.png
 ```
 
-После публикации v2 сайт проверяется тем же скриптом: **13/13** проверок на боевом URL.
+После публикации v2 сайт проверяется тем же скриптом: **14/14** проверок на боевом URL.
 
 ---
 
@@ -230,7 +230,7 @@ scripts/
   qa-functional.mjs           57 функциональных проверок в реальном Chrome (включая PWA/офлайн)
   qa-mobile.mjs               18 проверок мобильного UX, touch-свайпов, шторки обсерватории
   qa-perf.mjs                 замеры FPS, GPU-времени, температуры и режимов качества
-  qa-live.mjs                 13 проверок опубликованного сайта на GitHub Pages
+  qa-live.mjs                 14 проверок опубликованного сайта на GitHub Pages
 .github/
   workflows/deploy.yml        CI: сборка и автодеплой на GitHub Pages при push в main
 ```
@@ -296,7 +296,7 @@ npm run qa:functional   # 57 проверок: загрузка, колесо, �
 npm run qa:mobile       # 18 проверок: iPhone-профиль, touch-свайпы, вёрстка, фильм, панели, кнопка финала,
                         # шторка обсерватории и свайп-облёт
 npm run qa:perf         # FPS, GPU-время, температура, все режимы (дискретная GPU; ≈3 минуты)
-npm run qa:live         # 13 проверок опубликованного сайта на GitHub Pages (https://alligator112.github.io/event-horizon/)
+npm run qa:live         # 14 проверок опубликованного сайта на GitHub Pages (https://alligator112.github.io/event-horizon/)
 npm run shots           # пересъёмка финальных скриншотов в screenshots/ (≈1.5 минуты)
 ```
 
@@ -322,7 +322,7 @@ npm run qa:perf
 Remove-Item Env:EH_GPU, Env:EH_PERF_MODES, Env:EH_PERF_OUT, Env:EH_URL
 ```
 
-Результаты последнего прогона v2: `reports/qa-functional.json` — **57/57** (RTX 3050, headed, продакшн-сборка), `reports/qa-mobile.json` — **18/18**, `reports/perf-benchmark.json` (RTX 3050), `reports/perf-intel.json` (Intel Iris Xe), `reports/qa-live.json` — **13/13** (боевой URL GitHub Pages). Единственное сообщение в консоли — предупреждение `THREE.Clock: This module has been deprecated` из библиотеки R3F; ошибок и HLSL-предупреждений шейдеров нет.
+Результаты последнего прогона v2: `reports/qa-functional.json` — **57/57** (RTX 3050, headed, продакшн-сборка), `reports/qa-mobile.json` — **18/18**, `reports/perf-benchmark.json` (RTX 3050), `reports/perf-intel.json` (Intel Iris Xe), `reports/qa-live.json` — **14/14** (боевой URL GitHub Pages). Единственное сообщение в консоли — предупреждение `THREE.Clock: This module has been deprecated` из библиотеки R3F; ошибок и HLSL-предупреждений шейдеров нет.
 
 ---
 

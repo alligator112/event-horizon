@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-26T23:54:49.981Z",
+  "at": "2026-12-28T22:11:10.070Z",
   "url": "https://alligator112.github.io/event-horizon/",
   "failed": 0,
   "results": [
@@ -39,6 +39,31 @@
       "detail": "p=0.0000, y=0"
     },
     {
+      "name": "deep link ?p=0.5 opens the journey at 50%",
+      "ok": true,
+      "detail": "p=0.500, chapter=2, scene=true"
+    },
+    {
+      "name": "deep link opens observatory with saved view",
+      "ok": true,
+      "detail": "az=240.0, el=30.0, d=12.00, grid=true, rings=true"
+    },
+    {
+      "name": "OG image & PWA manifest are served",
+      "ok": true,
+      "detail": "og=200, manifest=./manifest.webmanifest"
+    },
+    {
+      "name": "service worker registered on the live site",
+      "ok": true,
+      "detail": "{\"regs\":1,\"supported\":true,\"active\":true}"
+    },
+    {
+      "name": "film mode auto-scrolls from hero and stops on wheel",
+      "ok": true,
+      "detail": "p=0.025, filmbar=true → false"
+    },
+    {
       "name": "no network failures / 404 assets",
       "ok": true,
       "detail": ""
@@ -63,6 +88,9 @@
     "scrollH": 9288
   },
   "logs": [
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+    "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
     "[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
   ]
 }
