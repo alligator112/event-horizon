@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-26T23:52:16.233Z",
+  "at": "2026-12-28T22:06:39.595Z",
   "url": "http://127.0.0.1:4173/",
   "failed": 0,
   "results": [
@@ -24,9 +24,14 @@
       "detail": ""
     },
     {
+      "name": "PWA manifest & OG image meta present",
+      "ok": true,
+      "detail": "https://alligator112.github.io/event-horizon/og-image.jpg"
+    },
+    {
       "name": "wheel down moves journey forward smoothly",
       "ok": true,
-      "detail": "scrollY=4160, progress=0.507, maxStep=0.044"
+      "detail": "scrollY=4160, progress=0.507, maxStep=0.043"
     },
     {
       "name": "camera distance decreases while approaching",
@@ -59,9 +64,19 @@
       "detail": "p=0.435, rail=03"
     },
     {
+      "name": "URL hash follows the chapter",
+      "ok": true,
+      "detail": "#revelation"
+    },
+    {
       "name": "chapter 03 text fully revealed",
       "ok": true,
       "detail": "opacity=1.00"
+    },
+    {
+      "name": "Einstein-ring caption appears in chapter 03",
+      "ok": true,
+      "detail": "opacity=1.00 · КОЛЬЦО ЭЙНШТЕЙНА свет галактики за дырой"
     },
     {
       "name": "rail click → chapter 04 + callouts",
@@ -69,12 +84,27 @@
       "detail": "p=0.670, callouts=1.00"
     },
     {
+      "name": "callout click highlights photon ring & opens card",
+      "ok": true,
+      "detail": "highlight=1, card=ГЛАВА 04 · ЧТО МЫ ВИДИМ Фотонное кольцо Свет, на мгновение з…"
+    },
+    {
+      "name": "shadow callout shows critical-curve ring",
+      "ok": true,
+      "detail": "highlight=3, ring opacity=1.00"
+    },
+    {
+      "name": "Escape closes callout card & clears highlight",
+      "ok": true,
+      "detail": "highlight=0"
+    },
+    {
       "name": "End reaches final chapter",
       "ok": true,
       "detail": "p=1.0000, D=7.55 Rs"
     },
     {
-      "name": "final frame complete & button visible",
+      "name": "final frame complete: restart + observatory buttons",
       "ok": true,
       "detail": "opacity=1.00"
     },
@@ -84,24 +114,74 @@
       "detail": "D=7.55, shadowR=0.719"
     },
     {
-      "name": "mouse parallax shifts projected BH",
+      "name": "P saves a high-resolution PNG frame",
       "ok": true,
-      "detail": "Δx=0.0023, Δy=0.0072"
+      "detail": "event-horizon-2026-12-28-22-05-29.png · 10271 КБ"
     },
     {
-      "name": "«Повторить путешествие» returns to start",
+      "name": "U toggles clean frame mode (UI hidden)",
       "ok": true,
-      "detail": "p=0.0000, y=0"
+      "detail": "on=true, topbarHidden=true, off=true"
+    },
+    {
+      "name": "? opens shortcut cheat-sheet, Esc closes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "observatory opens from finale",
+      "ok": true,
+      "detail": "scene=observatory, obs az=198.0, d=7.55"
+    },
+    {
+      "name": "observatory layers: grid + flat + rings",
+      "ok": true,
+      "detail": "{\"grid\":true,\"flat\":true,\"rings\":true}"
+    },
+    {
+      "name": "dragging the scene orbits the black hole",
+      "ok": true,
+      "detail": "az 198.0 → 146.0, el 8.0 → -4.5"
+    },
+    {
+      "name": "observatory preset & sliders update state",
+      "ok": true,
+      "detail": "el=11.0, grid=true, disk=1.35"
+    },
+    {
+      "name": "«Поделиться видом» copies observatory deep link",
+      "ok": true,
+      "detail": "http://127.0.0.1:4173/?mode=obs&az=146.0&el=11.0&d=14.50&disk=1.35&dop=0.94&jet=… · toast: ССЫЛКА СКОПИРОВАНА — ОТКРОЕТ ЭТОТ ЖЕ КАДР"
+    },
+    {
+      "name": "closing observatory returns to the finale",
+      "ok": true,
+      "detail": "scene=journey, p=1.000, hash=#horizon"
+    },
+    {
+      "name": "scroll hint stays hidden after leaving observatory",
+      "ok": true,
+      "detail": "hint is-hidden · hidden"
+    },
+    {
+      "name": "«Смотреть как фильм» auto-scrolls with timecode",
+      "ok": true,
+      "detail": "p=0.032, time=0:02 / 1:32"
+    },
+    {
+      "name": "any wheel input stops the film",
+      "ok": true,
+      "detail": "p 0.0336 → 0.0336"
     },
     {
       "name": "quality popover opens with live stats",
       "ok": true,
-      "detail": "FPS=143"
+      "detail": "FPS=142"
     },
     {
       "name": "scroll locked while popover open",
       "ok": true,
-      "detail": "0 → 0"
+      "detail": "276 → 276"
     },
     {
       "name": "eco mode applies 88 ray steps & 1050 dust",
@@ -126,17 +206,17 @@
     {
       "name": "scroll resumes after closing popover",
       "ok": true,
-      "detail": "0 → 297"
+      "detail": "276 → 573"
     },
     {
       "name": "info drawer contains dossier & disclaimers",
       "ok": true,
-      "detail": "1542 chars"
+      "detail": "2775 chars"
     },
     {
       "name": "scroll locked while info drawer open",
       "ok": true,
-      "detail": "298 → 298"
+      "detail": "573 → 573"
     },
     {
       "name": "Escape closes drawer",
@@ -156,17 +236,42 @@
     {
       "name": "H toggles performance HUD",
       "ok": true,
-      "detail": "HUD FPS 144 КАДР 6.9 МС GPU 4.0 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
+      "detail": "HUD FPS 143 КАДР 7.0 МС GPU 5.2 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
     },
     {
       "name": "IDLE eco mode drops to ~30 FPS after ~6s (measured, not forced)",
       "ok": true,
-      "detail": "active fps=143.4 → eco=true, measured fps=28.9, avgFrame=34.6ms, idleFor=7417ms"
+      "detail": "active fps=144.7 → eco=true, measured fps=28.9, avgFrame=34.7ms, idleFor=7421ms"
     },
     {
       "name": "pointer movement wakes full frame rate",
       "ok": true,
-      "detail": "eco=false, rendered=251, fps=143.3"
+      "detail": "eco=false, rendered=249, fps=142.0"
+    },
+    {
+      "name": "deep link ?p=0.5 opens the journey at 50%",
+      "ok": true,
+      "detail": "p=0.500, chapter=2"
+    },
+    {
+      "name": "deep link ?p=0.5 has chapter 03 text ready",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deep link opens observatory with saved view",
+      "ok": true,
+      "detail": "az=240.0, el=30.0, d=12.00, grid=true, rings=true"
+    },
+    {
+      "name": "service worker registered in production build",
+      "ok": true,
+      "detail": "registrations=1"
+    },
+    {
+      "name": "offline reload works through service worker",
+      "ok": true,
+      "detail": "controller=true, title=EVENT HORIZON — До горизонта событий"
     },
     {
       "name": "no NaN/Infinity in simulation state",
@@ -193,30 +298,26 @@
     "h1": "EVENT HORIZON",
     "scrollHeight": 9288,
     "innerHeight": 1080,
-    "canvas": [
-      1370,
-      771
-    ],
     "snap": {
       "progress": 0,
       "target": 0,
       "velocity": 0,
-      "lastInteraction": 14211.700000047684,
-      "idleFor": 3189.4000000953674,
+      "lastInteraction": 20072.70000000298,
+      "idleFor": 3078.1999999955297,
       "chapter": 0,
       "distance": 184.99999999999991,
       "azimuth": 342,
       "elevation": 12.5,
       "shadowR": 0.036489539331013565,
-      "bhNdcX": 0.42956191981718495,
-      "bhNdcY": 0.23127209853577144,
-      "fps": 144.38711558647395,
-      "avgMs": 6.925825728550526,
-      "gpuMs": 2.1085317377358956,
-      "scale": 0.7143999999999999,
-      "dpr": 0.714,
-      "bufferW": 1371,
-      "bufferH": 771,
+      "bhNdcX": 0.4294974593862805,
+      "bhNdcY": 0.23128015878364147,
+      "fps": 136.67156139414402,
+      "avgMs": 7.316811118562717,
+      "gpuMs": 3.7942447415894067,
+      "scale": 0.9728999999999999,
+      "dpr": 0.973,
+      "bufferW": 1868,
+      "bufferH": 1051,
       "effectiveTier": "balanced",
       "mode": "auto",
       "steps": 140,
@@ -225,35 +326,52 @@
       "paused30": false,
       "guard": false,
       "reducedMotion": false,
-      "renderCount": 443,
+      "renderCount": 396,
       "viewportW": 1920,
       "viewportH": 1080,
       "mobile": false,
       "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
       "integrated": false,
-      "software": false
-    }
+      "software": false,
+      "scene": "journey",
+      "highlight": 0,
+      "obs": {
+        "az": 198,
+        "el": 16,
+        "dist": 9.4,
+        "disk": 1.08,
+        "doppler": 0.94,
+        "jet": 0.85,
+        "timeScale": 1,
+        "grid": false,
+        "flat": false,
+        "rings": false,
+        "orbit": true
+      }
+    },
+    "manifest": true,
+    "ogImage": "https://alligator112.github.io/event-horizon/og-image.jpg"
   },
   "finalSnap": {
-    "progress": 0.03630604288499025,
-    "target": 0.03630604288499025,
-    "velocity": 8.518866838057406e-30,
-    "lastInteraction": 73319.60000014305,
-    "idleFor": 1731.6999998092651,
+    "progress": 0,
+    "target": 0,
+    "velocity": 0,
+    "lastInteraction": 1480.7000000029802,
+    "idleFor": 1383.2999999970198,
     "chapter": 0,
-    "distance": 141.3445042399192,
-    "azimuth": 347.0417526887696,
-    "elevation": 12.911743408858612,
-    "shadowR": 0.04695274340590796,
-    "bhNdcX": 0.40038322295329654,
-    "bhNdcY": 0.21962023435183903,
-    "fps": 145.21763041182524,
-    "avgMs": 6.886216206421234,
-    "gpuMs": 3.9652570589357854,
-    "scale": 1,
-    "dpr": 1,
-    "bufferW": 1920,
-    "bufferH": 1080,
+    "distance": 184.99999999999991,
+    "azimuth": 342,
+    "elevation": 12.5,
+    "shadowR": 0.036489539331013565,
+    "bhNdcX": 0.42935278808557814,
+    "bhNdcY": 0.23129398057633876,
+    "fps": 143.67195803587376,
+    "avgMs": 6.960300490582219,
+    "gpuMs": 3.834022693961786,
+    "scale": 0.94,
+    "dpr": 0.94,
+    "bufferW": 1805,
+    "bufferH": 1015,
     "effectiveTier": "balanced",
     "mode": "auto",
     "steps": 140,
@@ -262,12 +380,27 @@
     "paused30": false,
     "guard": false,
     "reducedMotion": false,
-    "renderCount": 8390,
+    "renderCount": 346,
     "viewportW": 1920,
     "viewportH": 1080,
     "mobile": false,
     "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
     "integrated": false,
-    "software": false
+    "software": false,
+    "scene": "journey",
+    "highlight": 0,
+    "obs": {
+      "az": 198,
+      "el": 16,
+      "dist": 9.4,
+      "disk": 1.08,
+      "doppler": 0.94,
+      "jet": 0.85,
+      "timeScale": 1,
+      "grid": false,
+      "flat": false,
+      "rings": false,
+      "orbit": true
+    }
   }
 }

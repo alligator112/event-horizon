@@ -12,16 +12,45 @@ interface PostPipelineProps {
   onReady?: () => void;
 }
 
+/** Очередь запросов на «фото»: один кадр рендерится в повышенном разрешении и сохраняется в PNG. */
+export const photoRequest: {
+  current: null | { targetWidth: number; resolve: (dataUrl: string | null) => void };
+} = { current: null };
+
+/** Запросить снимок текущего кадра (targetWidth — желаемая ширина PNG в пикселях). */
+export function requestPhoto(targetWidth = 3840, timeoutMs = 30000): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    photoRequest.current = { targetWidth, resolve: finish };
+    window.setTimeout(() => {
+      if (photoRequest.current && photoRequest.current.resolve === finish) photoRequest.current = null;
+      finish(null);
+    }, timeoutMs);
+  });
+}
+
 const FinalShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uResolution: { value: new THREE.Vector2(1920, 1080) },
+    uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
     uTime: { value: 0 },
     uExposure: { value: 1.05 },
     uVignette: { value: 0.38 },
     uGrain: { value: 0.032 },
     uChroma: { value: 0.25 },
     uSpeed: { value: 0 },
+    uSharpen: { value: 0.05 },
+    uZoomBlur: { value: 0 },
+    uAnamorph: { value: 0.5 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uContrast: { value: 1 },
+    uSat: { value: 1 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -35,8 +64,9 @@ const FinalShader = {
 
 /**
  * Ручной пост-процесс: HDR-сцена → UnrealBloom → финальный ACES-пасс
- * с виньеткой, зерном, лёгкой хроматической аберрацией и sRGB.
- * В эко-режиме рендер идёт с частотой ~30 FPS, а в скрытой вкладке — стоит.
+ * с цветокоррекцией, повышением резкости, смазом в полёте, анаморфными
+ * бликами, виньеткой, зерном и sRGB. В эко-режиме рендер идёт с частотой
+ * ~30 FPS, а в скрытой вкладке — стоит.
  */
 export function PostPipeline({ onReady }: PostPipelineProps) {
   const gl = useThree((s) => s.gl);
@@ -108,10 +138,44 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
     [composer],
   );
 
+  /** Выставляет параметры bloom и финального пасса под текущий кадр. */
+  const applyOutputs = (time: number) => {
+    const live = journey.live;
+    const s = live.channels;
+    const q = live.quality.preset;
+    const w = Math.max(1, gl.domElement.width);
+    const h = Math.max(1, gl.domElement.height);
+
+    // Bloom: управляемый, с порогом по HDR-яркости. Порог 1.55 отсекает
+    // туманность и звёздную пыль, оставляя сияние только горячим источником.
+    bloomPass.strength = s.bloom * 0.62 * (0.9 + 0.1 * q.bloomQuality);
+    bloomPass.radius = s.bloomRadius * 0.96;
+    bloomPass.threshold = 1.55;
+
+    const fu = finalPass.uniforms;
+    fu.uResolution.value.set(w, h);
+    fu.uTexel.value.set(1 / w, 1 / h);
+    fu.uTime.value = time;
+    fu.uExposure.value = s.exposure;
+    fu.uVignette.value = s.vignette;
+    fu.uGrain.value = s.grain * (live.reducedMotion ? 0.5 : 1);
+    fu.uChroma.value = s.chroma;
+    fu.uSpeed.value = Math.min(1.3, Math.abs(live.velocity) * 9.0);
+    // Резкость: тем сильнее, чем ниже внутреннее разрешение относительно CSS-пикселей.
+    const eff = live.renderDpr;
+    fu.uSharpen.value = Math.min(0.56, 0.045 + Math.max(0, 0.95 - eff) * 0.82);
+    fu.uZoomBlur.value = live.reducedMotion ? 0 : Math.min(0.085, Math.abs(live.velocity) * 0.42);
+    fu.uAnamorph.value = q.lowCost ? 0.34 : 0.52;
+    fu.uTint.value.set(s.tintR, s.tintG, s.tintB);
+    fu.uContrast.value = s.contrast;
+    fu.uSat.value = s.sat;
+  };
+
   useFrame((_, delta) => {
     const live = journey.live;
     const sz = sizeRef.current;
     const now = performance.now();
+    const frametime = Math.min(0.05, delta);
 
     if (document.hidden) {
       // После возврата на вкладку не считаем «дыру» в кадрах за FPS.
@@ -125,6 +189,56 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
       gl.setPixelRatio(live.renderDpr);
       composer.setPixelRatio(live.renderDpr);
       composer.setSize(Math.max(1, sz.width), Math.max(1, sz.height));
+    }
+
+    // ── «Фото»: один кадр в повышенном разрешении → PNG (работает и в эко-режиме).
+    const req = photoRequest.current;
+    if (req) {
+      photoRequest.current = null;
+      const cw = Math.max(1, sz.width);
+      const ch = Math.max(1, sz.height);
+      const prevDpr = live.renderDpr;
+      try {
+        // Ограничение — 4096 px по КАЖДОЙ стороне (и текстура, и renderbuffer):
+        // в ландшафте 1920×1080 это даёт 3840×2160, в портрете — 4096 px по высоте,
+        // чтобы кадр не превысил лимиты GPU на телефонах.
+        const glCtx = gl.getContext() as WebGL2RenderingContext;
+        const maxSide = Math.min(
+          gl.capabilities.maxTextureSize || 4096,
+          glCtx.getParameter(glCtx.MAX_RENDERBUFFER_SIZE) || 4096,
+          4096,
+        );
+        const curW = Math.max(1, Math.round(cw * prevDpr));
+        const curH = Math.max(1, Math.round(ch * prevDpr));
+        let wantW = Math.min(req.targetWidth, maxSide);
+        const wantH = (wantW * ch) / cw;
+        if (wantH > maxSide) wantW = (maxSide * cw) / ch;
+        const mult = Math.max(1, Math.min(wantW / curW, maxSide / curW, maxSide / curH, 6));
+        const photoDpr = prevDpr * mult;
+        gl.setPixelRatio(photoDpr);
+        composer.setPixelRatio(photoDpr);
+        composer.setSize(cw, ch);
+        applyOutputs(live.time);
+        composer.render(frametime);
+        const url = gl.domElement.toDataURL('image/png');
+        gl.setPixelRatio(prevDpr);
+        composer.setPixelRatio(prevDpr);
+        composer.setSize(cw, ch);
+        appliedDpr.current = prevDpr;
+        lastRenderAt.current = now;
+        req.resolve(url);
+      } catch {
+        try {
+          gl.setPixelRatio(prevDpr);
+          composer.setPixelRatio(prevDpr);
+          composer.setSize(cw, ch);
+        } catch {
+          // ignore
+        }
+        appliedDpr.current = -1;
+        req.resolve(null);
+      }
+      return;
     }
 
     const paused30 = live.eco || now < live.force30Until;
@@ -148,23 +262,7 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
       }
     }
 
-    const s = live.channels;
-    const q = live.quality.preset;
-
-    // Bloom: управляемый, с порогом по HDR-яркости. Порог 1.55 отсекает
-    // туманность и звёздную пыль, оставляя сияние только горячим источником.
-    bloomPass.strength = s.bloom * 0.62 * (0.9 + 0.1 * q.bloomQuality);
-    bloomPass.radius = s.bloomRadius * 0.96;
-    bloomPass.threshold = 1.55;
-
-    const fu = finalPass.uniforms;
-    fu.uResolution.value.set(gl.domElement.width, gl.domElement.height);
-    fu.uTime.value = live.time;
-    fu.uExposure.value = s.exposure;
-    fu.uVignette.value = s.vignette;
-    fu.uGrain.value = s.grain * (live.reducedMotion ? 0.5 : 1);
-    fu.uChroma.value = s.chroma;
-    fu.uSpeed.value = Math.min(1.3, Math.abs(live.velocity) * 9.0);
+    applyOutputs(live.time);
 
     // ── GPU-таймер: один замер раз в ~12 кадров, без блокировки пайплайна.
     const timer = timerRef.current;
@@ -178,8 +276,12 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
           if (!disjoint) {
             const ns = ctx.getQueryParameter(timer.pending, ctx.QUERY_RESULT) as number;
             const ms = ns / 1e6;
-            timer.smoothed = timer.smoothed > 0 ? timer.smoothed * 0.72 + ms * 0.28 : ms;
-            live.perf.gpuMs = timer.smoothed;
+            // Выбросы (компиляция шейдера, загрузка текстуры, возврат из фона) не
+            // должны попадать в сглаженное GPU-время и пугать алгоритм адаптации.
+            if (ms > 0 && ms < 70) {
+              timer.smoothed = timer.smoothed > 0 ? timer.smoothed * 0.72 + ms * 0.28 : ms;
+              live.perf.gpuMs = timer.smoothed;
+            }
           }
           ctx.deleteQuery(timer.pending);
           timer.pending = null;
@@ -195,7 +297,7 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
       }
     }
 
-    composer.render(Math.min(0.05, delta));
+    composer.render(frametime);
 
     if (queryStarted && ctx && ext) {
       ctx.endQuery(ext.TIME_ELAPSED_EXT);

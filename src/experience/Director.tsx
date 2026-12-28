@@ -4,9 +4,12 @@ import * as THREE from 'three';
 import {
   journey,
   computeCamera,
+  computeObservatoryCamera,
+  sampleChannels,
   QUALITY_PRESETS,
   resolveTier,
   startScaleFor,
+  type Channels,
   type EffectiveTier,
   type QualityMode,
   type QualityPreset,
@@ -74,7 +77,9 @@ export function Director({ qualityMode }: DirectorProps) {
       lowAtMin: 0,
       frameCount: 0,
       longFrames: 0,
-      lastApply: 0,
+      // Первые ~2.5 с после старта не оцениваем: компиляция шейдеров, загрузка
+      // текстуры звёздного неба и первый прогрев GPU дают разовые всплески.
+      lastApply: performance.now() + 1500,
     };
   }
   const lastTs = useRef(0);
@@ -271,11 +276,51 @@ export function Director({ qualityMode }: DirectorProps) {
     };
     const wake = () => journey.markInteraction();
 
+    // Гироскоп на мобильных: после первого касания (на iOS — с запросом
+    // разрешения) лёгкий наклон устройства даёт параллакс камеры.
+    let gyroAttached = false;
+    let gyroBase: { beta: number; gamma: number } | null = null;
+    const onOrient = (e: DeviceOrientationEvent) => {
+      if (e.beta == null || e.gamma == null) return;
+      if (!gyroBase) {
+        gyroBase = { beta: e.beta, gamma: e.gamma };
+        return;
+      }
+      if (journey.live.mode === 'observatory') return;
+      const tx = Math.max(-1, Math.min(1, (e.gamma - gyroBase.gamma) / 16));
+      const ty = Math.max(-1, Math.min(1, -(e.beta - gyroBase.beta) / 16));
+      live.mouseTX = live.mouseTX * 0.72 + tx * 0.28;
+      live.mouseTY = live.mouseTY * 0.72 + ty * 0.28;
+    };
+    const attachGyro = () => {
+      if (gyroAttached) return;
+      gyroAttached = true;
+      window.addEventListener('deviceorientation', onOrient);
+    };
+    let gyroArmed = false;
+    const armGyro = () => {
+      if (gyroArmed || !live.mobile) return;
+      gyroArmed = true;
+      const DOE = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } })
+        .DeviceOrientationEvent;
+      if (DOE && typeof DOE.requestPermission === 'function') {
+        DOE.requestPermission()
+          .then((res) => {
+            if (res === 'granted') attachGyro();
+          })
+          .catch(() => undefined);
+      } else {
+        attachGyro();
+      }
+    };
+
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     document.documentElement.addEventListener('mouseleave', onPointerLeave);
     window.addEventListener('wheel', wake, { passive: true });
     window.addEventListener('touchstart', wake, { passive: true });
     window.addEventListener('touchmove', wake, { passive: true });
+    window.addEventListener('touchend', armGyro, { passive: true });
+    window.addEventListener('click', armGyro);
     window.addEventListener('keydown', wake);
     window.addEventListener('resize', wake);
 
@@ -286,6 +331,9 @@ export function Director({ qualityMode }: DirectorProps) {
       window.removeEventListener('wheel', wake);
       window.removeEventListener('touchstart', wake);
       window.removeEventListener('touchmove', wake);
+      window.removeEventListener('touchend', armGyro);
+      window.removeEventListener('click', armGyro);
+      window.removeEventListener('deviceorientation', onOrient);
       window.removeEventListener('keydown', wake);
       window.removeEventListener('resize', wake);
     };
@@ -298,7 +346,8 @@ export function Director({ qualityMode }: DirectorProps) {
     const rawMs = lastTs.current > 0 ? Math.min(250, now - lastTs.current) : 16.7;
     lastTs.current = now;
     const dt = Math.min(0.05, Math.max(0.0005, rawMs / 1000));
-    live.time += dt;
+    const obsMode = live.mode === 'observatory';
+    live.time += dt * (obsMode ? live.obs.timeScale : 1);
 
     // Плавные мышь и прогресс (дополнительно к Lenis и ScrollTrigger).
     const mouseLambda = live.reducedMotion ? 14 : 3.2;
@@ -322,25 +371,76 @@ export function Director({ qualityMode }: DirectorProps) {
     live.deviceDpr = deviceDpr;
 
     // Эко-режим: после 6 секунд без ввода и движения не тратим GPU на 60 FPS.
+    // В обсерватории сцена всегда «живая» (пользователь её разглядывает) — эко выключен.
     const moving = Math.abs(target - live.progress) > 0.0004 || Math.abs(live.velocity) > 0.004;
     const forcing = now < live.force30Until;
-    live.eco = !forcing && now - live.lastInteraction > 6000 && !moving;
+    live.eco = !obsMode && !forcing && now - live.lastInteraction > 6000 && !moving;
     live.perf.paused30 = live.eco || forcing;
     live.perf.guard = now < live.guardUntil;
 
     // Камера.
     const bufH = gl.domElement.height || h;
-    const camResult = computeCamera({
-      progress: live.progress,
-      mouseX: live.mouseX,
-      mouseY: live.mouseY,
-      time: live.time,
-      aspect: live.aspect,
-      pixelHeight: bufH,
-      reducedMotion: live.reducedMotion,
-    });
-    live.camera = camResult.camera;
-    live.channels = camResult.s;
+    if (obsMode) {
+      // Обсерватория: медленный автоповорот, если пользователь ничего не трогает.
+      const o = live.obs;
+      const ol = live.obsLive;
+      if (o.orbit && now - live.obsTouch > 2400) o.az += 2.4 * dt;
+      live.velocity = damp(live.velocity, 0, 6, dt);
+      ol.az = damp(ol.az, o.az, 7.5, dt);
+      ol.el = damp(ol.el, o.el, 7.5, dt);
+      ol.dist = damp(ol.dist, o.dist, 5.5, dt);
+      const oc = computeObservatoryCamera(ol, live.aspect, bufH, live.time, live.reducedMotion);
+      live.camera = oc;
+      const base = sampleChannels(1.0);
+      const ch: Channels = {
+        ...base,
+        D: ol.dist,
+        az: ol.az,
+        el: ol.el,
+        offX: 0,
+        offY: 0,
+        roll: 0,
+        fov: oc.fov,
+        par: 0,
+        stars: 1.0,
+        nebula: 0.6,
+        galaxy: 0.72,
+        dust: 0.6,
+        streak: 0,
+        dustSize: 1.0,
+        disk: o.disk,
+        doppler: o.doppler,
+        haze: 1.08,
+        ring: 1.0,
+        jet: o.jet,
+        signal: 0.35,
+        exposure: 1.05,
+        bloom: 0.74,
+        bloomRadius: 0.67,
+        vignette: 0.36,
+        grain: 0.03,
+        chroma: 0.22,
+        shake: 0,
+        tintR: 1.03,
+        tintG: 1.0,
+        tintB: 0.975,
+        contrast: 1.05,
+        sat: 1.03,
+      };
+      live.channels = ch;
+    } else {
+      const camResult = computeCamera({
+        progress: live.progress,
+        mouseX: live.mouseX,
+        mouseY: live.mouseY,
+        time: live.time,
+        aspect: live.aspect,
+        pixelHeight: bufH,
+        reducedMotion: live.reducedMotion,
+      });
+      live.camera = camResult.camera;
+      live.channels = camResult.s;
+    }
 
     // ── Контроль производительности ────────────────────────────────
     // fps в live.perf — фактическая частота отрисованных кадров (из PostPipeline),

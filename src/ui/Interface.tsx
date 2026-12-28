@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   CHAPTERS,
   SCENE_WINDOWS,
@@ -6,12 +6,28 @@ import {
   envelopeFor,
   journey,
   telemetry,
+  setObservatory,
+  OBS_PRESETS,
+  OBS_LIMITS,
   type Chapter,
+  type ObservatoryState,
   type QualityMode,
 } from '../experience/journey';
 import { ambient } from '../audio/ambient';
 import { Scenes } from './Scenes';
-import { ArrowDownIcon, CloseIcon, InfoIcon, OrbitMark, SlidersIcon } from './icons';
+import {
+  ArrowDownIcon,
+  CameraIcon,
+  CloseIcon,
+  CompassIcon,
+  InfoIcon,
+  LinkIcon,
+  OrbitMark,
+  PlayIcon,
+  ShareIcon,
+  SlidersIcon,
+  StopIcon,
+} from './icons';
 
 export type PanelKind = 'info' | 'quality' | null;
 
@@ -30,7 +46,23 @@ export interface InterfaceProps {
   hudOn: boolean;
   onToggleHud: () => void;
   onJumpChapter: (index: number) => void;
+  onJumpProgress: (p: number, duration?: number) => void;
   onRestart: () => void;
+  /* v2 */
+  obsMode: boolean;
+  onOpenObservatory: () => void;
+  onCloseObservatory: () => void;
+  film: boolean;
+  filmSeconds: number;
+  onStartFilm: () => void;
+  onStopFilm: () => void;
+  onShare: () => void;
+  onPhoto: () => void;
+  onSyncObsUrl: () => void;
+  cleanView: boolean;
+  help: boolean;
+  onHelp: (open: boolean) => void;
+  toast: { id: number; text: string } | null;
 }
 
 const MODE_CHIP: Record<QualityMode, string> = {
@@ -63,10 +95,48 @@ const QUALITY_OPTIONS: Array<{ mode: QualityMode; label: string; hint: string }>
   },
 ];
 
-const CALLOUT_SPECS = [
-  { point: [-0.26, 0.1], label: [0.86, -0.8], align: 'left' as const, title: 'Тень', sub: 'Горизонт событий' },
-  { point: [-0.74, -0.67], label: [-1.28, -1.05], align: 'right' as const, title: 'Фотонное кольцо', sub: 'Свет, обогнувший дыру' },
-  { point: [1.35, 0.72], label: [0.27, 1.16], align: 'left' as const, title: 'Аккреционный диск', sub: 'Плазма · доплеровский сдвиг' },
+interface CalloutSpec {
+  point: [number, number];
+  label: [number, number];
+  align: 'left' | 'right';
+  hi: number;
+  color: string;
+  title: string;
+  sub: string;
+  text: string;
+}
+
+const CALLOUT_SPECS: CalloutSpec[] = [
+  {
+    point: [-0.26, 0.1],
+    label: [0.86, -0.8],
+    align: 'left',
+    hi: 3,
+    color: '#f2ede4',
+    title: 'Тень',
+    sub: 'Горизонт событий',
+    text: 'Критическая кривая: лучи, подошедшие ближе ~2.6 Rs, уже не возвращаются к наблюдателю. Тень почти в 2.6 раза больше самой поверхности горизонта (1 Rs) — её рисует гравитация, а не вещество.',
+  },
+  {
+    point: [-0.74, -0.67],
+    label: [-1.28, -1.05],
+    align: 'right',
+    hi: 1,
+    color: '#6fb4ff',
+    title: 'Фотонное кольцо',
+    sub: 'Свет, обогнувший дыру',
+    text: 'Свет, на мгновение задержавшийся на фотонной сфере (1.5 Rs) и ушедший к нам. Тонкое кольцо у края тени — это многократно линзированные изображения всего диска.',
+  },
+  {
+    point: [1.35, 0.72],
+    label: [0.27, 1.16],
+    align: 'left',
+    hi: 2,
+    color: '#ffb057',
+    title: 'Аккреционный диск',
+    sub: 'Плазма · доплеровский сдвиг',
+    text: 'Плазма на 3–7 Rs (внутренний край — ISCO). Сторона, летящая навстречу, ярче и голубее; над плоскостью клубится корона, а вдоль полюсов уходят слабые струи.',
+  },
 ];
 
 function smooth(edge0: number, edge1: number, x: number): number {
@@ -79,21 +149,27 @@ function setText(el: HTMLElement | null, text: string) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
+function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /**
  * Весь DOM-интерфейс поверх 3D-холста: шапка, главы, телеметрия, сцены,
- * выноски, прогресс, панели. Один rAF-цикл читает journey.live и обновляет
- * только текст/классы — без ре-рендеров React на каждый кадр.
+ * выноски, прогресс, панели, обсерватория, «фильм», подсказки. Один rAF-цикл
+ * читает journey.live и обновляет только текст/классы — без ре-рендеров React
+ * на каждый кадр.
  */
 export function Interface(props: InterfaceProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  const scenesRef = useRef<HTMLDivElement>(null);
   const progressFillRef = useRef<HTMLSpanElement>(null);
   const progressKnobRef = useRef<HTMLSpanElement>(null);
   const progressElRef = useRef<HTMLDivElement>(null);
-  const percentRef = useRef<HTMLSpanElement>(null);
   const progressChapterRef = useRef<HTMLSpanElement>(null);
+  const percentRef = useRef<HTMLSpanElement>(null);
 
   const distRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -103,10 +179,13 @@ export function Interface(props: InterfaceProps) {
 
   const sourceLayerRef = useRef<HTMLDivElement>(null);
   const reticleRef = useRef<HTMLDivElement>(null);
+  const einLayerRef = useRef<HTMLDivElement>(null);
+  const einTagRef = useRef<HTMLDivElement>(null);
   const calloutsLayerRef = useRef<HTMLDivElement>(null);
   const calloutLineRefs = useRef<Array<SVGLineElement | null>>([]);
   const calloutDotRefs = useRef<Array<SVGCircleElement | null>>([]);
-  const calloutLabelRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const calloutLabelRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const shadowRingRef = useRef<HTMLDivElement>(null);
 
   const hudRef = useRef<HTMLDivElement>(null);
   const hudFpsRef = useRef<HTMLSpanElement>(null);
@@ -114,8 +193,6 @@ export function Interface(props: InterfaceProps) {
   const hudMsRef = useRef<HTMLSpanElement>(null);
   const hudGpuRef = useRef<HTMLSpanElement>(null);
   const hudBufRef = useRef<HTMLSpanElement>(null);
-  const panelGpuRef = useRef<HTMLElement>(null);
-  const panelGpuNoteRef = useRef<HTMLParagraphElement>(null);
   const hudResRef = useRef<HTMLSpanElement>(null);
   const hudTierRef = useRef<HTMLSpanElement>(null);
   const hudStepsRef = useRef<HTMLSpanElement>(null);
@@ -128,11 +205,101 @@ export function Interface(props: InterfaceProps) {
   const panelDustRef = useRef<HTMLSpanElement>(null);
   const panelStatusRef = useRef<HTMLParagraphElement>(null);
   const panelActiveRef = useRef<HTMLParagraphElement>(null);
+  const panelGpuRef = useRef<HTMLElement>(null);
+  const panelGpuNoteRef = useRef<HTMLParagraphElement>(null);
+
+  const filmTimeRef = useRef<HTMLSpanElement>(null);
+  const filmFillRef = useRef<HTMLElement>(null);
+  const filmPctRef = useRef<HTMLSpanElement>(null);
+
+  const obsAzRef = useRef<HTMLSpanElement>(null);
+  const obsElRef = useRef<HTMLSpanElement>(null);
+  const obsDistRef = useRef<HTMLSpanElement>(null);
 
   const lastChapterRef = useRef(-1);
   const startedFlagRef = useRef(false);
   const lastAudioPRef = useRef(-1);
 
+  // ── Локальное состояние UI: выноски, обсерватория, «чистый кадр» ──────
+  const [activeCallout, setActiveCallout] = useState<number | null>(null);
+  const activeCalloutRef = useRef<number | null>(null);
+  activeCalloutRef.current = activeCallout;
+  const [obsUi, setObsUi] = useState<ObservatoryState>({ ...journey.live.obs });
+  const obsUiRef = useRef(obsUi);
+  obsUiRef.current = obsUi;
+  const syncTimerRef = useRef(0);
+
+  // Подсветка выносок в шейдере.
+  useEffect(() => {
+    journey.live.highlight = activeCallout === null ? 0 : CALLOUT_SPECS[activeCallout].hi;
+  }, [activeCallout]);
+
+  // При входе в обсерваторию подтягиваем актуальные значения в контролы.
+  useEffect(() => {
+    if (props.obsMode) setObsUi({ ...journey.live.obs });
+    else setActiveCallout(null);
+  }, [props.obsMode]);
+
+  // Esc закрывает карточку выноски.
+  useEffect(() => {
+    if (activeCallout === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveCallout(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeCallout]);
+
+  // Колесо в обсерватории — приближение/удаление (страница при этом не скроллится).
+  const changeObsRef = useRef<(patch: Partial<ObservatoryState>) => void>(() => {});
+  const changeObs = (patch: Partial<ObservatoryState>) => {
+    setObservatory(patch);
+    setObsUi((prev) => ({ ...prev, ...patch }));
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      if (journey.live.mode === 'observatory') propsRef.current.onSyncObsUrl();
+    }, 450);
+  };
+  changeObsRef.current = changeObs;
+
+  useEffect(() => {
+    if (!props.obsMode) return;
+    const onWheel = (e: WheelEvent) => {
+      if (journey.live.mode !== 'observatory') return;
+      e.preventDefault();
+      const o = journey.live.obs;
+      changeObsRef.current({ dist: o.dist * Math.exp(e.deltaY * 0.0011) });
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, [props.obsMode]);
+
+  // Перетаскивание сцены в обсерватории.
+  const dragRef = useRef<{ id: number; x: number; y: number; az: number; el: number } | null>(null);
+  const onObsPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const o = journey.live.obs;
+    dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, az: o.az, el: o.el };
+    journey.live.obsTouch = performance.now();
+  };
+  const onObsPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const k = e.pointerType === 'touch' ? 0.42 : 0.26;
+    changeObsRef.current({
+      az: d.az - (e.clientX - d.x) * k,
+      el: d.el + (e.clientY - d.y) * k * 0.8,
+    });
+  };
+  const onObsPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current && dragRef.current.id === e.pointerId) {
+      dragRef.current = null;
+      propsRef.current.onSyncObsUrl();
+    }
+  };
+
+  // ── Единый rAF-цикл интерфейса ────────────────────────────────────────
   useEffect(() => {
     let raf = 0;
     const sceneEls = Array.from(document.querySelectorAll<HTMLElement>('[data-scene]'));
@@ -184,10 +351,7 @@ export function Interface(props: InterfaceProps) {
       setText(speedRef.current, telemetry.orbitalSpeed(c.D).toFixed(3));
       setText(timeRef.current, `× ${telemetry.timeRate(c.D).toFixed(3)}`);
       setText(headingRef.current, `${String(Math.round(c.az) % 360).padStart(3, '0')}°`);
-      setText(
-        elevRef.current,
-        `${c.el >= 0 ? '+' : '−'}${Math.abs(c.el).toFixed(1)}°`,
-      );
+      setText(elevRef.current, `${c.el >= 0 ? '+' : '−'}${Math.abs(c.el).toFixed(1)}°`);
 
       // ── Ретранслятор источника в главе 01 ──────────────────────
       const sourceAlpha = p <= 0.006 ? 1 : 1 - smooth(0.006, 0.07, p);
@@ -206,6 +370,24 @@ export function Interface(props: InterfaceProps) {
         ret.style.width = `${(half * 2).toFixed(1)}px`;
         ret.style.height = `${(half * 2).toFixed(1)}px`;
         ret.style.transform = `translate3d(${(cx - half).toFixed(1)}px, ${(cy - half).toFixed(1)}px, 0)`;
+      }
+
+      // ── Ярлык «Кольцо Эйнштейна» (глава 03) ────────────────────
+      const einLayer = einLayerRef.current;
+      if (einLayer) {
+        const ea = smooth(0.337, 0.355, p) * (1 - smooth(0.39, 0.423, p));
+        einLayer.style.opacity = ea.toFixed(3);
+        einLayer.style.visibility = ea < 0.004 ? 'hidden' : 'visible';
+        if (ea > 0.004 && einTagRef.current) {
+          const cx = (c.bhNdcX * 0.5 + 0.5) * W;
+          const cy = (0.5 - c.bhNdcY * 0.5) * H;
+          const thetaE = Math.min(1.15, Math.sqrt(1.9 / Math.max(4, c.D)));
+          const rPx = (Math.tan(thetaE) / c.tanHalf) * H * 0.5;
+          const ang = (-50 * Math.PI) / 180;
+          const tx = cx + Math.cos(ang) * rPx;
+          const ty = cy + Math.sin(ang) * rPx;
+          einTagRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+        }
       }
 
       // ── Выноски главы 04 ───────────────────────────────────────
@@ -246,15 +428,47 @@ export function Interface(props: InterfaceProps) {
           });
         }
       }
+      const ring = shadowRingRef.current;
+      if (ring) {
+        const show = activeCalloutRef.current === 0 && callAlpha > 0.02;
+        ring.style.opacity = show ? String(callAlpha) : '0';
+        if (show) {
+          const cx = (c.bhNdcX * 0.5 + 0.5) * W;
+          const cy = (0.5 - c.bhNdcY * 0.5) * H;
+          const R = c.shadowR * H * 0.5;
+          ring.style.width = `${(R * 2).toFixed(1)}px`;
+          ring.style.height = `${(R * 2).toFixed(1)}px`;
+          ring.style.transform = `translate3d(${(cx - R).toFixed(1)}px, ${(cy - R).toFixed(1)}px, 0)`;
+        }
+      }
+      if (callAlpha < 0.01 && activeCalloutRef.current !== null) setActiveCallout(null);
+
+      // ── «Фильм»: тайм-код ──────────────────────────────────────
+      if (cb.film) {
+        const t = p * cb.filmSeconds;
+        setText(filmTimeRef.current, fmtTime(t));
+        setText(filmPctRef.current, `${fmtTime(cb.filmSeconds)}`);
+        if (filmFillRef.current) filmFillRef.current.style.transform = `scaleX(${Math.min(1, Math.max(0, p)).toFixed(3)})`;
+      }
+
+      // ── Обсерватория: числовые показания ───────────────────────
+      if (cb.obsMode) {
+        const o = live.obs;
+        setText(obsAzRef.current, `${String(Math.round(((o.az % 360) + 360) % 360)).padStart(3, '0')}°`);
+        setText(obsElRef.current, `${o.el >= 0 ? '+' : '−'}${Math.abs(o.el).toFixed(1)}°`);
+        setText(obsDistRef.current, `${o.dist.toFixed(2)} Rs`);
+      }
 
       // ── Звук ───────────────────────────────────────────────────
-      if (ambient.enabled && Math.abs(p - lastAudioPRef.current) > 0.008) {
-        lastAudioPRef.current = p;
-        ambient.setProgress(p);
+      if (ambient.enabled) {
+        if (Math.abs(p - lastAudioPRef.current) > 0.006) {
+          lastAudioPRef.current = p;
+          ambient.setProgress(p);
+        }
+        ambient.setSourcePan(Math.max(-1, Math.min(1, c.bhNdcX)) * (cb.obsMode ? 0 : 1));
       }
 
       // ── HUD и статистика в панели качества ─────────────────────
-      // fps — фактическая частота отрисованных кадров (в эко-режиме около 30).
       const perf = live.perf;
       const paused = perf.paused30;
       const fpsShown = Math.max(0, Math.round(perf.fps));
@@ -264,7 +478,7 @@ export function Interface(props: InterfaceProps) {
       const tierLabel = live.quality.preset.label;
       const tierShort = live.quality.preset.short;
 
-      if (hudRef.current) hudRef.current.classList.toggle('is-visible', cb.hudOn);
+      if (hudRef.current) hudRef.current.classList.toggle('is-visible', cb.hudOn && !cb.cleanView);
       if (cb.hudOn) {
         setText(hudFpsRef.current, fpsText);
         if (hudOptRef.current) {
@@ -283,10 +497,7 @@ export function Interface(props: InterfaceProps) {
         setText(panelFpsRef.current, fpsText);
         setText(panelMsRef.current, msText);
         setText(panelBufRef.current, bufText);
-        setText(
-          panelScaleRef.current,
-          `${live.quality.scale.toFixed(2)}× · DPR ${live.renderDpr.toFixed(2)}`,
-        );
+        setText(panelScaleRef.current, `${live.quality.scale.toFixed(2)}× · DPR ${live.renderDpr.toFixed(2)}`);
         setText(panelStepsRef.current, `${perf.steps}`);
         setText(panelDustRef.current, `${perf.dust}`);
         setText(panelActiveRef.current, `Активно: ${tierLabel} · ${perf.steps} шагов луча · ${perf.dust} частиц`);
@@ -319,17 +530,52 @@ export function Interface(props: InterfaceProps) {
     panel,
     onPanel,
     onJumpChapter,
+    onJumpProgress,
     onRestart,
+    obsMode,
+    onOpenObservatory,
+    onCloseObservatory,
+    film,
+    onStartFilm,
+    onStopFilm,
+    onShare,
+    onPhoto,
+    cleanView,
+    help,
+    onHelp,
+    toast,
   } = props;
 
+  const setObsInput = (key: 'el' | 'dist' | 'disk' | 'doppler' | 'jet' | 'timeScale', value: number) => {
+    const map: Record<string, Partial<ObservatoryState>> = {
+      el: { el: value },
+      dist: { dist: value },
+      disk: { disk: value },
+      doppler: { doppler: value },
+      jet: { jet: value },
+      timeScale: { timeScale: value },
+    };
+    changeObs(map[key]);
+  };
+
+  const onProgressPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    onJumpProgress(p, 1.2);
+  };
+
   return (
-    <div className={`interface ${loaded ? 'is-loaded' : ''}`}>
+    <div
+      className={`interface ${loaded ? 'is-loaded' : ''} ${obsMode ? 'is-observatory' : ''} ${film ? 'is-film' : ''} ${
+        cleanView ? 'is-clean' : ''
+      }`}
+    >
       {/* Верхняя панель */}
       <header className="topbar">
         <button
           className="brand"
           type="button"
-          onClick={() => onJumpChapter(0)}
+          onClick={() => (obsMode ? onCloseObservatory() : onJumpChapter(0))}
           aria-label="EVENT HORIZON — вернуться к началу путешествия"
         >
           <OrbitMark className="brand__mark" />
@@ -343,6 +589,38 @@ export function Interface(props: InterfaceProps) {
         </p>
 
         <div className="topbar__actions">
+          <button
+            className={`ctl ctl--film ${film ? 'is-on' : ''}`}
+            type="button"
+            data-film-keep="true"
+            onClick={() => (film ? onStopFilm() : onStartFilm())}
+            aria-pressed={film}
+            title={film ? 'Остановить фильм (Esc)' : 'Смотреть как фильм (F)'}
+          >
+            {film ? <StopIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
+            <span className="ctl__label">{film ? 'Стоп' : 'Фильм'}</span>
+          </button>
+
+          <button
+            className="ctl ctl--share"
+            type="button"
+            onClick={onShare}
+            title="Скопировать ссылку на текущий кадр"
+          >
+            <ShareIcon aria-hidden="true" />
+            <span className="ctl__label">Поделиться</span>
+          </button>
+
+          <button
+            className="ctl ctl--camera"
+            type="button"
+            onClick={onPhoto}
+            title="Сохранить кадр в 4K (P)"
+          >
+            <CameraIcon aria-hidden="true" />
+            <span className="ctl__label">Кадр</span>
+          </button>
+
           <button
             className={`ctl ctl--sound ${soundOn ? 'is-on' : ''}`}
             type="button"
@@ -360,7 +638,7 @@ export function Interface(props: InterfaceProps) {
           </button>
 
           <button
-            className={`ctl ${panel === 'quality' ? 'is-open' : ''}`}
+            className={`ctl ctl--quality ${panel === 'quality' ? 'is-open' : ''}`}
             type="button"
             onClick={() => onPanel(panel === 'quality' ? null : 'quality')}
             aria-expanded={panel === 'quality'}
@@ -373,7 +651,7 @@ export function Interface(props: InterfaceProps) {
           </button>
 
           <button
-            className={`ctl ctl--icon ${panel === 'info' ? 'is-open' : ''}`}
+            className={`ctl ctl--icon ctl--info ${panel === 'info' ? 'is-open' : ''}`}
             type="button"
             onClick={() => onPanel(panel === 'info' ? null : 'info')}
             aria-label="О проекте и управлении"
@@ -447,8 +725,8 @@ export function Interface(props: InterfaceProps) {
       </aside>
 
       {/* Сцены */}
-      <main ref={scenesRef}>
-        <Scenes onRestart={onRestart} />
+      <main>
+        <Scenes onRestart={onRestart} onObserve={onOpenObservatory} onFilm={onStartFilm} />
       </main>
 
       {/* Ретранслятор источника (глава 01) */}
@@ -467,11 +745,21 @@ export function Interface(props: InterfaceProps) {
         </div>
       </div>
 
+      {/* Ярлык кольца Эйнштейна (глава 03) */}
+      <div className="anchor anchor--einstein" ref={einLayerRef} aria-hidden="true">
+        <div className="ein-tag" ref={einTagRef}>
+          <span className="ein-tag__dot" />
+          <span className="ein-tag__kicker">Кольцо Эйнштейна</span>
+          <span className="ein-tag__sub">свет галактики за дырой</span>
+        </div>
+      </div>
+
       {/* Выноски (глава 04) */}
       <div className="anchor anchor--callouts" ref={calloutsLayerRef} aria-hidden="true">
+        <div className="shadow-ring" ref={shadowRingRef} />
         <svg className="callouts__svg">
           {CALLOUT_SPECS.map((spec, i) => (
-            <g key={spec.title}>
+            <g key={spec.title} className={activeCallout === i ? 'is-active' : ''}>
               <line
                 ref={(el) => {
                   calloutLineRefs.current[i] = el;
@@ -487,18 +775,38 @@ export function Interface(props: InterfaceProps) {
           ))}
         </svg>
         {CALLOUT_SPECS.map((spec, i) => (
-          <div
+          <button
             key={spec.title}
-            className={`callout__label callout__label--${spec.align}`}
+            type="button"
+            className={`callout__label callout__label--${spec.align} ${activeCallout === i ? 'is-active' : ''}`}
+            onClick={() => setActiveCallout(activeCallout === i ? null : i)}
+            aria-expanded={activeCallout === i}
             ref={(el) => {
               calloutLabelRefs.current[i] = el;
             }}
           >
             <span className="callout__title">{spec.title}</span>
             <span className="callout__sub">{spec.sub}</span>
-          </div>
+          </button>
         ))}
       </div>
+
+      {/* Карточка выноски */}
+      {activeCallout !== null && !obsMode && (
+        <aside className="callout-card" style={{ borderLeftColor: CALLOUT_SPECS[activeCallout].color }}>
+          <button
+            className="callout-card__close"
+            type="button"
+            onClick={() => setActiveCallout(null)}
+            aria-label="Закрыть пояснение"
+          >
+            <CloseIcon aria-hidden="true" />
+          </button>
+          <p className="callout-card__kicker">Глава 04 · что мы видим</p>
+          <h3 className="callout-card__title">{CALLOUT_SPECS[activeCallout].title}</h3>
+          <p className="callout-card__text">{CALLOUT_SPECS[activeCallout].text}</p>
+        </aside>
+      )}
 
       {/* Подсказка о прокрутке */}
       <div className={`hint ${props.started ? 'is-hidden' : ''}`} aria-hidden={props.started}>
@@ -506,6 +814,23 @@ export function Interface(props: InterfaceProps) {
         <span className="hint__line" aria-hidden="true" />
         <ArrowDownIcon className="hint__arrow" aria-hidden="true" />
       </div>
+
+      {/* Полоса «фильма» */}
+      {film && (
+        <div className="filmbar" role="status" aria-live="off">
+          <span className="filmbar__dot" aria-hidden="true" />
+          <span className="filmbar__label">Фильм</span>
+          <span className="filmbar__time">
+            <b ref={filmTimeRef}>0:00</b> / <span ref={filmPctRef}>1:32</span>
+          </span>
+          <span className="filmbar__track">
+            <i ref={filmFillRef} />
+          </span>
+          <button className="filmbar__stop" type="button" data-film-keep="true" onClick={onStopFilm}>
+            Остановить
+          </button>
+        </div>
+      )}
 
       {/* Нижняя шкала прогресса */}
       <footer className="progress">
@@ -521,20 +846,17 @@ export function Interface(props: InterfaceProps) {
         <div
           className="progress__track"
           role="progressbar"
-          aria-label="Пройденный путь"
+          aria-label="Пройденный путь (нажмите, чтобы перейти)"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={0}
           ref={progressElRef}
+          onPointerDown={onProgressPointer}
+          title="Нажмите, чтобы перейти к выбранному месту"
         >
           <span className="progress__fill" ref={progressFillRef} />
           {CHAPTERS.slice(1).map((ch) => (
-            <i
-              key={ch.id}
-              className="progress__tick"
-              style={{ left: `${ch.start * 100}%` }}
-              aria-hidden="true"
-            />
+            <i key={ch.id} className="progress__tick" style={{ left: `${ch.start * 100}%` }} aria-hidden="true" />
           ))}
           <span className="progress__knob" ref={progressKnobRef} aria-hidden="true" />
         </div>
@@ -562,9 +884,227 @@ export function Interface(props: InterfaceProps) {
           масштаб <b ref={hudResRef}>1.00×</b>
         </span>
         <span>
-          режим <b ref={hudTierRef}>BAL</b> · <b ref={hudStepsRef}>152</b>
+          режим <b ref={hudTierRef}>BAL</b> · <b ref={hudStepsRef}>140</b>
         </span>
       </aside>
+
+      {/* ── Обсерватория: зона перетаскивания и панель управления ── */}
+      {obsMode && !cleanView && (
+        <>
+          <div
+            className="obs-drag"
+            onPointerDown={onObsPointerDown}
+            onPointerMove={onObsPointerMove}
+            onPointerUp={onObsPointerUp}
+            onPointerCancel={onObsPointerUp}
+            aria-hidden="true"
+          />
+          <section className="obs-panel" role="dialog" aria-label="Обсерватория: свободный обзор чёрной дыры">
+            <header className="obs-panel__head">
+              <div>
+                <p className="panel__kicker">Режим наблюдателя</p>
+                <h2 className="obs-panel__title">Обсерватория</h2>
+              </div>
+              <button className="panel__close" type="button" onClick={onCloseObservatory} aria-label="Вернуться к финалу">
+                <CloseIcon aria-hidden="true" />
+              </button>
+            </header>
+
+            <p className="obs-panel__hint">
+              Тяните сцену, чтобы облететь дыру. Колесо мыши или трекпада — приблизить или отдалить.
+            </p>
+
+            <div className="obs-readout">
+              <span>
+                Азимут <b ref={obsAzRef}>198°</b>
+              </span>
+              <span>
+                Наклон <b ref={obsElRef}>+16.0°</b>
+              </span>
+              <span>
+                Дистанция <b ref={obsDistRef}>9.40 Rs</b>
+              </span>
+            </div>
+
+            <div className="obs-presets" role="group" aria-label="Ракурсы">
+              {OBS_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="obs-chip"
+                  onClick={() => changeObs(preset.patch)}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="obs-sliders">
+              <label className="obs-slider">
+                <span>
+                  Наклон <em>{obsUi.el.toFixed(0)}°</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.el[0]}
+                  max={OBS_LIMITS.el[1]}
+                  step={0.5}
+                  value={obsUi.el}
+                  onChange={(e) => setObsInput('el', Number(e.target.value))}
+                />
+              </label>
+              <label className="obs-slider">
+                <span>
+                  Расстояние <em>{obsUi.dist.toFixed(1)} Rs</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.dist[0]}
+                  max={OBS_LIMITS.dist[1]}
+                  step={0.1}
+                  value={obsUi.dist}
+                  onChange={(e) => setObsInput('dist', Number(e.target.value))}
+                />
+              </label>
+              <label className="obs-slider">
+                <span>
+                  Яркость диска <em>{Math.round(obsUi.disk * 100)}%</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.disk[0]}
+                  max={OBS_LIMITS.disk[1]}
+                  step={0.01}
+                  value={obsUi.disk}
+                  onChange={(e) => setObsInput('disk', Number(e.target.value))}
+                />
+              </label>
+              <label className="obs-slider">
+                <span>
+                  Доплеровский сдвиг <em>{Math.round(obsUi.doppler * 100)}%</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.doppler[0]}
+                  max={OBS_LIMITS.doppler[1]}
+                  step={0.01}
+                  value={obsUi.doppler}
+                  onChange={(e) => setObsInput('doppler', Number(e.target.value))}
+                />
+              </label>
+              <label className="obs-slider">
+                <span>
+                  Струи <em>{Math.round(obsUi.jet * 100)}%</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.jet[0]}
+                  max={OBS_LIMITS.jet[1]}
+                  step={0.01}
+                  value={obsUi.jet}
+                  onChange={(e) => setObsInput('jet', Number(e.target.value))}
+                />
+              </label>
+              <label className="obs-slider">
+                <span>
+                  Скорость времени <em>× {obsUi.timeScale.toFixed(2)}</em>
+                </span>
+                <input
+                  type="range"
+                  min={OBS_LIMITS.timeScale[0]}
+                  max={OBS_LIMITS.timeScale[1]}
+                  step={0.05}
+                  value={obsUi.timeScale}
+                  onChange={(e) => setObsInput('timeScale', Number(e.target.value))}
+                />
+              </label>
+            </div>
+
+            <div className="obs-toggles" role="group" aria-label="Слои и режимы">
+              <button
+                type="button"
+                className={`obs-toggle ${obsUi.grid ? 'is-on' : ''}`}
+                aria-pressed={obsUi.grid}
+                onClick={() => changeObs({ grid: !obsUi.grid })}
+              >
+                <i aria-hidden="true" />
+                Сетка линзирования
+              </button>
+              <button
+                type="button"
+                className={`obs-toggle ${obsUi.flat ? 'is-on' : ''}`}
+                aria-pressed={obsUi.flat}
+                onClick={() => changeObs({ flat: !obsUi.flat })}
+              >
+                <i aria-hidden="true" />
+                Плоское пространство
+              </button>
+              <button
+                type="button"
+                className={`obs-toggle ${obsUi.rings ? 'is-on' : ''}`}
+                aria-pressed={obsUi.rings}
+                onClick={() => changeObs({ rings: !obsUi.rings })}
+              >
+                <i aria-hidden="true" />
+                Кольца 1 · 1.5 · 3 · 6.8 Rs
+              </button>
+              <button
+                type="button"
+                className={`obs-toggle ${obsUi.orbit ? 'is-on' : ''}`}
+                aria-pressed={obsUi.orbit}
+                onClick={() => changeObs({ orbit: !obsUi.orbit })}
+              >
+                <i aria-hidden="true" />
+                Медленный автоповорот
+              </button>
+            </div>
+
+            {obsUi.rings && (
+              <ul className="obs-legend">
+                <li><i style={{ background: '#e0f0ff' }} />1 Rs — горизонт (проекция в плоскости диска)</li>
+                <li><i style={{ background: '#52b3ff' }} />1.5 Rs — фотонная сфера</li>
+                <li><i style={{ background: '#ffa342' }} />3 Rs — ISCO, внутренний край диска</li>
+                <li><i style={{ background: '#cccccc' }} />6.8 Rs — внешний край диска</li>
+              </ul>
+            )}
+
+            {obsUi.flat && (
+              <p className="obs-panel__note">
+                Режим «плоское пространство»: лучи идут по прямым, линзирования нет. Чёрная сфера — горизонт
+                в евклидовой геометрии (угловой радиус 1/D вместо 2.6/D). Включите сетку, чтобы сравнить с
+                искривлённым пространством.
+              </p>
+            )}
+
+            <div className="obs-actions">
+              <button className="obs-btn obs-btn--ghost" type="button" onClick={onShare}>
+                <LinkIcon aria-hidden="true" />
+                <span>Поделиться видом</span>
+              </button>
+              <button className="obs-btn obs-btn--ghost" type="button" onClick={onPhoto}>
+                <CameraIcon aria-hidden="true" />
+                <span>Кадр 4K</span>
+              </button>
+              <button
+                className="obs-btn obs-btn--ghost"
+                type="button"
+                onClick={() => changeObs({ ...OBS_DEFAULTS_FOR_RESET, az: journey.live.obs.az })}
+              >
+                Сбросить
+              </button>
+            </div>
+
+            <p className="obs-panel__foot">
+              Метрика Шварцшильда (без вращения), Rs = 1. Сетка, кольца и «плоский» режим — учебные оверлеи.
+            </p>
+          </section>
+        </>
+      )}
+
+      {/* Тост */}
+      <div className={`toast ${toast ? 'is-visible' : ''}`} role="status" aria-live="polite">
+        {toast?.text || ''}
+      </div>
 
       {/* ── Панели ─────────────────────────────────────────────── */}
       {panel === 'quality' && (
@@ -679,7 +1219,8 @@ export function Interface(props: InterfaceProps) {
               </h2>
               <p className="drawer__lead">
                 Пять глав, один непрерывный кадр. Камера, свет, плазма и текст движутся по одной
-                траектории: прогресс прокрутки управляет всем.
+                траектории: прогресс прокрутки управляет всем. После финала можно перейти в «Обсерваторию»
+                и облететь чёрную дыру вручную.
               </p>
 
               <section className="drawer__section">
@@ -688,29 +1229,52 @@ export function Interface(props: InterfaceProps) {
                   <div>
                     <dt>Тень</dt>
                     <dd>
-                      Область, из которой ни один луч не возвращается к наблюдателю. Её край —
-                      критическая кривая, а не поверхность чёрной дыры.
+                      Область, из которой ни один луч не возвращается к наблюдателю. Её край — критическая
+                      кривая, а не поверхность чёрной дыры.
                     </dd>
                   </div>
                   <div>
                     <dt>Фотонное кольцо</dt>
                     <dd>
-                      Свет, обогнувший фотонную сферу на радиусе 1,5&nbsp;Rs. В рендере это тонкое
-                      свечение вырвавшихся лучей и многократно линзированные изображения диска.
+                      Свет, обогнувший фотонную сферу на радиусе 1,5&nbsp;Rs. В рендере это тонкое свечение
+                      вырвавшихся лучей и многократно линзированные изображения диска.
                     </dd>
                   </div>
                   <div>
                     <dt>Аккреционный диск</dt>
                     <dd>
                       Тонкая кеплеровская модель: слои процедурной плазмы, тёмные промежутки, горячая
-                      внутренняя кромка. Дальняя сторона диска видна как дуги над и под тенью.
+                      внутренняя кромка; над плоскостью клубится шумовая корона, вдоль полюсов уходят слабые
+                      релятивистские струи. Дальняя сторона диска видна как дуги над и под тенью.
                     </dd>
                   </div>
                   <div>
                     <dt>Доплеровский сдвиг</dt>
                     <dd>
-                      Сторона, летящая навстречу наблюдателю, ярче и голубее; уходящая — тусклее и
-                      краснее. В рендере эффект усилен ради драматизма.
+                      Сторона, летящая навстречу наблюдателю, ярче и голубее; уходящая — тусклее и краснее.
+                      В рендере эффект усилен ради драматизма.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Кольцо Эйнштейна</dt>
+                    <dd>
+                      В начале главы 03 далёкая галактика оказывается точно за дырой: её свет оборачивается
+                      вокруг тени тонким кольцом и тангенциальными дугами. Это не текстура — то же
+                      интегрирование геодезических, что и везде.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Звёздное небо</dt>
+                    <dd>
+                      Созвездия — реальные: 6&nbsp;681 звезда ярче 6,25ᵐ из каталога HYG v4.1 (CC BY-SA 4.0).
+                      Они сэмплируются по итоговому направлению луча, поэтому линзируются вместе с туманностью.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Сюжетный импульс</dt>
+                    <dd>
+                      Сигнал EH-07 из главы 01 — волна яркости, которая бежит по диску и достигает пика у
+                      горизонта. В финале звуковые «пинги» складываются в аккорд.
                     </dd>
                   </div>
                 </dl>
@@ -720,21 +1284,27 @@ export function Interface(props: InterfaceProps) {
                 <h3>Насколько это точно</h3>
                 <p>
                   Это художественная визуализация. Лучи интегрируются по геодезическим в приближении
-                  метрики Шварцшильда (без вращения дыры); диск тонкий, без самопоглощения и
-                  радиационного переноса; яркости, скорости и доплеровское усиление подобраны для
-                  выразительности. Не используйте кадр как научный результат.
+                  метрики Шварцшильда (без вращения дыры); диск тонкий, с эвристической короной, без
+                  радиационного переноса; яркости, скорости, струи и доплеровское усиление подобраны для
+                  выразительности. Сетка, кольца и «плоский» режим в обсерватории — учебные оверлеи.
+                  Не используйте кадр как научный результат.
                 </p>
               </section>
 
               <section className="drawer__section">
                 <h3>Управление</h3>
                 <ul className="keys">
-                  <li><kbd>Прокрутка</kbd><span>колесо, трекпад или свайп — вперёд и обратно по маршруту</span></li>
-                  <li><kbd>Мышь</kbd><span>лёгкий параллакс камеры</span></li>
+                  <li><kbd>Прокрутка</kbd><span>колесо, трекпад или свайп — вперёд и обратно; клик по шкале внизу — переход</span></li>
+                  <li><kbd>Мышь</kbd><span>лёгкий параллакс камеры; клик по выноскам в главе 04 — пояснения</span></li>
+                  <li><kbd>F</kbd><span>смотреть как фильм (1:32), любой ввод останавливает</span></li>
+                  <li><kbd>O</kbd><span>обсерватория после финала: облёт, ползунки, сетка, плоский режим</span></li>
                   <li><kbd>1 — 5</kbd><span>переход к выбранной главе</span></li>
                   <li><kbd>M</kbd><span>процедурный космический эмбиент</span></li>
                   <li><kbd>H</kbd><span>телеметрия производительности</span></li>
-                  <li><kbd>Esc</kbd><span>закрыть панель</span></li>
+                  <li><kbd>U</kbd><span>«чистый кадр» — скрыть весь интерфейс</span></li>
+                  <li><kbd>P</kbd><span>сохранить текущий кадр в PNG (до 4K)</span></li>
+                  <li><kbd>?</kbd><span>эта шпаргалка</span></li>
+                  <li><kbd>Esc</kbd><span>закрыть панель, карточку или «чистый кадр»</span></li>
                 </ul>
               </section>
 
@@ -742,16 +1312,86 @@ export function Interface(props: InterfaceProps) {
                 <h3>Сделано на</h3>
                 <p>
                   Three.js · React Three Fiber · собственные GLSL-шейдеры · GSAP ScrollTrigger · Lenis ·
-                  Web Audio. Без видео, картинок-подложек и готовых 3D-сцен.
+                  Web Audio · Service Worker. Без видео, картинок-подложек и готовых 3D-сцен. Звёздный
+                  каталог — HYG Database v4.1 (CC BY-SA 4.0).
                 </p>
+                <div className="drawer__links">
+                  <a href="https://github.com/alligator112/event-horizon" target="_blank" rel="noreferrer noopener">
+                    Исходный код на GitHub
+                  </a>
+                  <a
+                    href="https://github.com/alligator112/event-horizon/blob/main/REPORT.md"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    Отчёт о реализации
+                  </a>
+                </div>
                 <p className="drawer__sign">EVENT HORIZON — интерактивный фильм в пяти главах</p>
               </section>
             </div>
           </aside>
         </>
       )}
+
+      {/* ── Шпаргалка по клавишам (?) ─────────────────────────── */}
+      {help && (
+        <>
+          <div className="help-scrim" onClick={() => onHelp(false)} aria-hidden="true" />
+          <section className="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+            <header className="help-card__head">
+              <div>
+                <p className="panel__kicker">Шпаргалка</p>
+                <h2 className="help-card__title" id="help-title">Клавиши и жесты</h2>
+              </div>
+              <button className="panel__close" type="button" onClick={() => onHelp(false)} aria-label="Закрыть шпаргалку">
+                <CloseIcon aria-hidden="true" />
+              </button>
+            </header>
+            <div className="help-grid">
+              <span><kbd>Колесо / свайп</kbd>движение по траектории</span>
+              <span><kbd>Клик по шкале</kbd>переход к выбранному месту</span>
+              <span><kbd>1 — 5</kbd>главы</span>
+              <span><kbd>Home / End</kbd>начало / финал</span>
+              <span><kbd>F</kbd>фильм (1:32)</span>
+              <span><kbd>O</kbd>обсерватория (с финала)</span>
+              <span><kbd>M</kbd>звук</span>
+              <span><kbd>H</kbd>HUD производительности</span>
+              <span><kbd>U</kbd>скрыть интерфейс</span>
+              <span><kbd>P</kbd>сохранить кадр PNG (до 4K)</span>
+              <span><kbd>Esc</kbd>закрыть / выйти</span>
+            </div>
+            <p className="help-card__foot">
+              В обсерватории: тяните сцену мышью или пальцем, колесо — масштаб. Ссылка «Поделиться» сохраняет
+              текущий кадр или ракурс.
+            </p>
+          </section>
+        </>
+      )}
+
+      {/* Индикатор «чистого кадра» */}
+      {cleanView && (
+        <div className="clean-hint">
+          Чистый кадр · <kbd>U</kbd> вернуть интерфейс · <kbd>P</kbd> сохранить PNG
+        </div>
+      )}
     </div>
   );
 }
 
+/** Значения кнопки «Сбросить» в обсерватории (угол азимута сохраняется). */
+const OBS_DEFAULTS_FOR_RESET: Partial<ObservatoryState> = {
+  el: 16,
+  dist: 9.4,
+  disk: 1.08,
+  doppler: 0.94,
+  jet: 0.85,
+  timeScale: 1,
+  grid: false,
+  flat: false,
+  rings: false,
+  orbit: true,
+};
 
+// CompassIcon импортирован для возможного использования в разметке — отметим, чтобы линтер не ругался.
+void CompassIcon;

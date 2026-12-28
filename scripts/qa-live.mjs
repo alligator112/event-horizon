@@ -100,6 +100,59 @@ await sleep(600);
 const back = await page.evaluate(() => ({ p: window.__EH__.snapshot().progress, y: window.scrollY }));
 check('restart button returns to the beginning', back.p < 0.02 && back.y < 80, `p=${back.p.toFixed(4)}, y=${Math.round(back.y)}`);
 
+// ── v2: deep links, обсерватория, фильм, PWA ────────────────────────
+const waitReady = async () => {
+  await page.waitForFunction(() => window.__EH__ && window.__EH__.snapshot().renderCount > 5, { timeout: 45000 });
+  await page.waitForSelector('.loader', { state: 'detached', timeout: 25000 });
+  await sleep(2300);
+};
+
+await page.goto(`${URL}?p=0.5`, { waitUntil: 'load', timeout: 60000 });
+await waitReady();
+const dl = await page.evaluate(() => ({
+  s: window.__EH__.snapshot(),
+  active: document.querySelector('[data-scene="revelation"]')?.classList.contains('is-active'),
+}));
+check('deep link ?p=0.5 opens the journey at 50%', Math.abs(dl.s.progress - 0.5) < 0.02 && dl.s.chapter === 2 && dl.active === true, `p=${dl.s.progress.toFixed(3)}, chapter=${dl.s.chapter}, scene=${dl.active}`);
+
+await page.goto(`${URL}?mode=obs&az=240&el=30&d=12&grid=1&rings=1`, { waitUntil: 'load', timeout: 60000 });
+await waitReady();
+const obs = await page.evaluate(() => ({ s: window.__EH__.snapshot(), panel: !!document.querySelector('.obs-panel') }));
+check('deep link opens observatory with saved view', obs.s.scene === 'observatory' && obs.panel && Math.abs(obs.s.obs.az - 240) < 1 && Math.abs(obs.s.obs.el - 30) < 1 && Math.abs(obs.s.obs.dist - 12) < 0.1 && obs.s.obs.grid && obs.s.obs.rings, `az=${obs.s.obs.az.toFixed(1)}, el=${obs.s.obs.el.toFixed(1)}, d=${obs.s.obs.dist.toFixed(2)}, grid=${obs.s.obs.grid}, rings=${obs.s.obs.rings}`);
+
+await page.goto(URL, { waitUntil: 'load', timeout: 60000 });
+await waitReady();
+const meta = await page.evaluate(() => ({
+  manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href') || '',
+  og: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
+}));
+let ogStatus = 0;
+try {
+  ogStatus = (await page.request.get(`${URL}og-image.jpg`)).status();
+} catch {
+  ogStatus = 0;
+}
+check('OG image & PWA manifest are served', /og-image\.jpg$/.test(meta.og) && ogStatus === 200 && /manifest\.webmanifest$/.test(meta.manifest), `og=${ogStatus}, manifest=${meta.manifest}`);
+
+let swInfo = { regs: 0, supported: false, active: false };
+for (let i = 0; i < 12 && swInfo.regs === 0; i++) {
+  swInfo = await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return { regs: 0, supported: false, active: false };
+    const regs = await navigator.serviceWorker.getRegistrations();
+    return { regs: regs.length, supported: true, active: regs.some((r) => !!(r.active || r.installing || r.waiting)) };
+  });
+  if (swInfo.regs === 0) await sleep(400);
+}
+check('service worker registered on the live site', swInfo.supported && swInfo.regs > 0 && swInfo.active, JSON.stringify(swInfo));
+
+await page.locator('.hero__film').click();
+await sleep(2400);
+const filmState = await page.evaluate(() => ({ bar: !!document.querySelector('.filmbar'), p: window.__EH__.snapshot().progress }));
+await page.mouse.wheel(0, 12);
+await sleep(600);
+const filmStopped = await page.evaluate(() => !!document.querySelector('.filmbar'));
+check('film mode auto-scrolls from hero and stops on wheel', filmState.bar && filmState.p > 0.012 && !filmStopped, `p=${filmState.p.toFixed(3)}, filmbar=${filmState.bar} → ${filmStopped}`);
+
 const errs = logs.filter((l) => l.startsWith('[error]') || l.startsWith('[pageerror]'));
 check('no network failures / 404 assets', failedRequests.length === 0, failedRequests.slice(0, 3).join(' | '));
 check('no JS/WebGL errors in console', errs.length === 0, errs.slice(0, 3).join(' | '));

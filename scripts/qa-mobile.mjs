@@ -98,8 +98,19 @@ await sleep(5200);
 const afterTap = await page.evaluate(() => ({ y: window.scrollY, p: window.__EH__.snapshot().progress, rail: document.querySelector('.progress__chapter').textContent }));
 check('tap on «Повторить путешествие» returns to start', afterTap.p < 0.02 && afterTap.y < 80 && /Глава 01/.test(afterTap.rail), `p=${afterTap.p.toFixed(3)}, y=${Math.round(afterTap.y)}`);
 
+// Фильм на мобильном: кнопка в hero, остановка кнопкой в полосе.
+await page.locator('.hero__film').tap();
+await sleep(1800);
+const mFilm = await page.evaluate(() => ({ bar: !!document.querySelector('.filmbar'), p: window.__EH__.snapshot().progress }));
+check('mobile film starts from hero and shows film bar', mFilm.bar && mFilm.p > 0.008, `p=${mFilm.p.toFixed(3)}`);
+await page.locator('.filmbar__stop').tap();
+await sleep(700);
+check('mobile film stops by its button', (await page.locator('.filmbar').count()) === 0);
+await page.keyboard.press('Home');
+await sleep(3400);
+
 // Мобильные панели.
-await page.locator('.topbar__actions .ctl').nth(1).tap();
+await page.locator('.ctl--quality').tap();
 await page.waitForSelector('.popover', { timeout: 3000 });
 await sleep(500);
 const pop = await page.locator('.popover').evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight, scrollH: el.scrollHeight, clientH: el.clientHeight }; });
@@ -118,6 +129,37 @@ await sleep(500);
 const drawer = await page.locator('.drawer').evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth, text: el.innerText.length }; });
 check('dossier drawer usable on mobile', drawer.l >= 0 && drawer.r <= drawer.w + 1 && drawer.text > 900, `rect=[${drawer.l.toFixed(0)}..${drawer.r.toFixed(0)}]`);
 await page.keyboard.press('Escape');
+await sleep(600);
+
+// Обсерватория на мобильном: нижняя шторка, свайп-облёт, закрытие.
+await page.evaluate(() => { window.__EH__.markInteraction(); window.__EH__.goTo(1); window.__EH__.markInteraction(); });
+await sleep(1900);
+await page.evaluate(() => window.__EH__.markInteraction());
+await page.locator('.btn-observe').tap();
+await sleep(1700);
+await page.evaluate(() => window.__EH__.markInteraction());
+const mObs = await page.evaluate(() => {
+  const s = window.__EH__.snapshot();
+  const p = document.querySelector('.obs-panel')?.getBoundingClientRect();
+  return { scene: s.scene, az: s.obs.az, panel: p ? { l: p.left, r: p.right, t: p.top, b: p.bottom } : null, w: innerWidth, h: innerHeight };
+});
+check('mobile observatory opens as bottom sheet', mObs.scene === 'observatory' && mObs.panel && mObs.panel.l >= 0 && mObs.panel.r <= mObs.w + 1 && mObs.panel.b <= mObs.h + 1 && mObs.panel.t > mObs.h * 0.35, `panel=[${mObs.panel?.l.toFixed(0)},${mObs.panel?.t.toFixed(0)}..${mObs.panel?.r.toFixed(0)},${mObs.panel?.b.toFixed(0)}]`);
+// Свайп по сцене (верхняя часть экрана, вне панели).
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 250, y: 260, id: 1 }] });
+for (let i = 1; i <= 8; i++) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 250 - i * 14, y: 260 + i * 2, id: 1 }] });
+  await sleep(16);
+}
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await sleep(700);
+await page.evaluate(() => window.__EH__.markInteraction());
+const mObs2 = await page.evaluate(() => window.__EH__.snapshot());
+check('touch drag orbits the black hole on mobile', Math.abs(mObs2.obs.az - mObs.az) > 15, `az ${mObs.az.toFixed(1)} → ${mObs2.obs.az.toFixed(1)}`);
+await page.screenshot({ path: 'reports/mobile-observatory.png' }).catch(() => {});
+await page.locator('.obs-panel .panel__close').tap();
+await sleep(900);
+const mClosed = await page.evaluate(() => ({ scene: window.__EH__.snapshot().scene, cls: document.querySelector('.interface').classList.contains('is-observatory') }));
+check('mobile observatory closes back to finale', mClosed.scene === 'journey' && !mClosed.cls, mClosed.scene);
 
 const errs = logs.filter((l) => l.includes('[error]') || l.includes('[pageerror]'));
 check('no errors on mobile', errs.length === 0, errs.slice(0, 3).join(' | '));

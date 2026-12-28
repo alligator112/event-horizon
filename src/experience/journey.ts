@@ -141,7 +141,7 @@ export function chapterIndexFor(progress: number): number {
 /*  Ключевые кадры                                                     */
 /* ------------------------------------------------------------------ */
 
-type Channels = {
+export type Channels = {
   D: number;
   az: number;
   el: number;
@@ -166,6 +166,18 @@ type Channels = {
   vignette: number;
   grain: number;
   chroma: number;
+  /** Яркость релятивистских струй (0 — выключены). */
+  jet: number;
+  /** Сюжетный импульс EH-07, бегущий по диску (0..1). */
+  signal: number;
+  /** Микродрожание камеры (0..1). */
+  shake: number;
+  /** Цветокоррекция по главам: множители каналов, контраст и насыщенность. */
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  contrast: number;
+  sat: number;
 };
 
 const DEFAULTS: Omit<Channels, 'D' | 'az' | 'el' | 'offX' | 'offY'> = {
@@ -188,6 +200,14 @@ const DEFAULTS: Omit<Channels, 'D' | 'az' | 'el' | 'offX' | 'offY'> = {
   vignette: 0.38,
   grain: 0.032,
   chroma: 0.28,
+  jet: 0.0,
+  signal: 0.0,
+  shake: 0.0,
+  tintR: 1.0,
+  tintG: 1.0,
+  tintB: 1.0,
+  contrast: 1.0,
+  sat: 1.0,
 };
 
 interface RawKey {
@@ -378,6 +398,36 @@ const RAW_KEYS: RawKey[] = [
   },
 ];
 
+/**
+ * Дополнительные слои v2 (сюжетный импульс, струи, дрожание камеры, цветокоррекция
+ * по главам). Патчи применяются к ключевым кадрам по значению p.
+ */
+const KEY_PATCHES: Record<string, Partial<Channels>> = {
+  '0': { signal: 0.55, tintR: 0.98, tintG: 1.0, tintB: 1.045, contrast: 1.03 },
+  '0.058': { signal: 0.45, tintR: 0.97, tintG: 1.0, tintB: 1.055, contrast: 1.035 },
+  '0.112': { signal: 0.12, shake: 0.35, tintR: 0.95, tintG: 1.0, tintB: 1.075, contrast: 1.05, sat: 1.02 },
+  '0.162': { signal: 0.0, shake: 0.6, tintR: 0.94, tintG: 1.0, tintB: 1.085, contrast: 1.055, sat: 1.02 },
+  '0.214': { shake: 0.5, tintR: 0.95, tintG: 1.0, tintB: 1.075, contrast: 1.05 },
+  '0.265': { shake: 0.22, tintR: 0.98, tintG: 1.0, tintB: 1.04 },
+  '0.312': { shake: 0.08, jet: 0.12, tintR: 1.02, tintG: 1.0, tintB: 0.98, contrast: 1.04 },
+  '0.372': { jet: 0.32, tintR: 1.035, tintG: 1.0, tintB: 0.965, sat: 1.03 },
+  '0.452': { jet: 0.5, tintR: 1.045, tintG: 1.0, tintB: 0.955, sat: 1.03 },
+  '0.522': { jet: 0.72, signal: 0.22, tintR: 1.035, tintG: 0.995, tintB: 0.98 },
+  '0.578': { jet: 0.95, signal: 0.5, tintR: 1.04, tintG: 1.0, tintB: 0.975, contrast: 1.05 },
+  '0.638': { jet: 1.05, signal: 0.62, contrast: 1.06 },
+  '0.698': { jet: 1.1, signal: 0.78, contrast: 1.06 },
+  '0.758': { jet: 1.1, signal: 0.86, contrast: 1.06 },
+  '0.805': { jet: 1.05, signal: 0.92, tintR: 1.045, tintG: 1.0, tintB: 0.96, contrast: 1.065, sat: 1.03 },
+  '0.866': { jet: 0.95, signal: 1.0, tintR: 1.05, tintG: 1.0, tintB: 0.955, contrast: 1.07, sat: 1.04 },
+  '0.926': { jet: 0.85, signal: 1.0, tintR: 1.05, tintG: 1.0, tintB: 0.95, contrast: 1.075, sat: 1.04 },
+  '0.975': { jet: 0.78, signal: 1.0, tintR: 1.05, tintG: 1.0, tintB: 0.95, contrast: 1.08, sat: 1.05 },
+  '1': { jet: 0.72, signal: 1.0, tintR: 1.05, tintG: 1.0, tintB: 0.945, contrast: 1.08, sat: 1.05 },
+};
+for (const key of RAW_KEYS) {
+  const patch = KEY_PATCHES[String(key.p)];
+  if (patch) Object.assign(key.v, patch);
+}
+
 const CHANNEL_KEYS = Object.keys({ ...DEFAULTS, D: 0, az: 0, el: 0, offX: 0, offY: 0 }) as (keyof Channels)[];
 const ANGLE_LIKE = new Set<keyof Channels>(['az', 'el', 'offX', 'offY', 'roll']);
 
@@ -563,6 +613,40 @@ function buildGalaxy(): { dir: Vec3; right: Vec3; up: Vec3 } {
 
 export const GALAXY = buildGalaxy();
 
+/**
+ * Вторая далёкая галактика, выстроенная точно за чёрной дырой в момент p = EIN_PROGRESS
+ * (начало главы «Открытие»). Её свет линзируется в кольцо Эйнштейна и тангенциальные дуги.
+ * При смещении камеры от этой точки кольцо распадается на дуги — как в реальной линзе.
+ */
+export const EIN_PROGRESS = 0.352;
+
+function buildEinGalaxy(): { dir: Vec3; right: Vec3; up: Vec3; size: number } {
+  const cam = computeCamera({
+    progress: EIN_PROGRESS,
+    mouseX: 0,
+    mouseY: 0,
+    time: 0,
+    aspect: 16 / 9,
+    pixelHeight: 1080,
+    reducedMotion: true,
+  }).camera;
+  // Направление от дыры «за камеру»: источник строго на оптической оси наблюдателя.
+  const dir = normalize(mul(cam.pos, -1));
+  const gr0 = normalize(cross(dir, [0, 1, 0]));
+  const gu0 = normalize(cross(gr0, dir));
+  const tilt = 22 * DEG;
+  const c = Math.cos(tilt);
+  const sn = Math.sin(tilt);
+  return {
+    dir,
+    right: normalize(add(mul(gr0, c), mul(gu0, sn))),
+    up: normalize(add(mul(gr0, -sn), mul(gu0, c))),
+    size: 0.05,
+  };
+}
+
+export const EIN_GALAXY = buildEinGalaxy();
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   if (edge0 === edge1) return x < edge0 ? 0 : 1;
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -626,20 +710,28 @@ export function computeCamera(inp: CameraInputs, channelsOverride?: Channels): {
   const rBase = normalize(cross(toBH, [0, 1, 0]));
   const uBase = cross(rBase, toBH);
 
-  const tanH = Math.tan((s.fov * DEG) / 2);
+  // «Живая» камера: микродрожание и дыхание FOV в главах полёта и гравитации.
+  const shake = s.shake * drift;
+  const shYaw = shake * (Math.sin(inp.time * 1.7 + 0.3) * 0.0020 + Math.sin(inp.time * 3.1 + 1.9) * 0.0011 + Math.sin(inp.time * 5.3) * 0.0006);
+  const shPitch = shake * (Math.sin(inp.time * 2.1 + 1.1) * 0.0017 + Math.sin(inp.time * 4.3 + 0.2) * 0.0009);
+  const fovNow = s.fov + shake * Math.sin(inp.time * 0.9 + 0.4) * 0.4;
+  const tanH = Math.tan((fovNow * DEG) / 2);
   const lookYaw =
     offX * aspect * tanH +
     mx * 0.032 * par +
-    drift * (Math.sin(inp.time * 0.07 + 0.4) * 0.0032 + Math.sin(inp.time * 0.031) * 0.0014) * par;
+    drift * (Math.sin(inp.time * 0.07 + 0.4) * 0.0032 + Math.sin(inp.time * 0.031) * 0.0014) * par +
+    shYaw;
   const lookPitch =
     offY * tanH +
     my * 0.024 * par +
-    drift * (Math.cos(inp.time * 0.06) * 0.0026 + Math.sin(inp.time * 0.027 + 1.2) * 0.0012) * par;
+    drift * (Math.cos(inp.time * 0.06) * 0.0026 + Math.sin(inp.time * 0.027 + 1.2) * 0.0012) * par +
+    shPitch;
 
   const fwd = normalize(add(toBH, add(mul(rBase, -lookYaw), mul(uBase, -lookPitch))));
   const rightBase = normalize(cross(fwd, uBase));
   const upBase = cross(rightBase, fwd);
-  const roll = s.roll * DEG;
+  const rollDeg = s.roll + shake * Math.sin(inp.time * 1.3 + 0.5) * 0.4;
+  const roll = rollDeg * DEG;
   const cr = Math.cos(roll);
   const sr = Math.sin(roll);
   const right = normalize(add(mul(rightBase, cr), mul(upBase, sr)));
@@ -659,10 +751,10 @@ export function computeCamera(inp: CameraInputs, channelsOverride?: Channels): {
     right,
     up,
     fwd,
-    fov: s.fov,
+    fov: fovNow,
     tanHalf: tanH,
     aspect,
-    roll: s.roll,
+    roll: rollDeg,
     bhNdcX,
     bhNdcY,
     shadowR,
@@ -672,6 +764,106 @@ export function computeCamera(inp: CameraInputs, channelsOverride?: Channels): {
     el: s.el,
   };
   return { camera, s };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Обсерватория: свободный облёт дыры                                  */
+/* ------------------------------------------------------------------ */
+
+export interface ObservatoryState {
+  az: number;
+  el: number;
+  dist: number;
+  disk: number;
+  doppler: number;
+  jet: number;
+  timeScale: number;
+  grid: boolean;
+  flat: boolean;
+  rings: boolean;
+  orbit: boolean;
+}
+
+export const OBS_LIMITS = {
+  el: [-25, 82] as [number, number],
+  dist: [4.2, 22] as [number, number],
+  disk: [0.55, 1.65] as [number, number],
+  doppler: [0, 1.3] as [number, number],
+  jet: [0, 1.6] as [number, number],
+  timeScale: [0, 2.5] as [number, number],
+};
+
+export const OBS_DEFAULTS: ObservatoryState = {
+  az: 198,
+  el: 16,
+  dist: 9.4,
+  disk: 1.08,
+  doppler: 0.94,
+  jet: 0.85,
+  timeScale: 1,
+  grid: false,
+  flat: false,
+  rings: false,
+  orbit: true,
+};
+
+export const OBS_PRESETS: Array<{ id: string; label: string; patch: Partial<ObservatoryState> }> = [
+  { id: 'edge', label: 'Ребром', patch: { el: 4.5, dist: 9.6, grid: false, flat: false, rings: false } },
+  { id: 'face', label: 'Сверху', patch: { el: 68, dist: 11.5, grid: false, flat: false, rings: false } },
+  { id: 'lens', label: 'Линза', patch: { el: 11, dist: 14.5, grid: true, flat: false, rings: false } },
+  { id: 'rings', label: 'Кольца', patch: { el: 9, dist: 15.5, grid: false, flat: false, rings: true } },
+];
+
+export type ObservatoryLive = Pick<ObservatoryState, 'az' | 'el' | 'dist'>;
+
+/** Камера обсерватории: дыра смещена влево (панель управления справа) или вверх на мобильных. */
+export function computeObservatoryCamera(
+  obs: ObservatoryLive,
+  aspect: number,
+  pixelHeight: number,
+  time: number,
+  reducedMotion: boolean,
+): CameraState {
+  const portrait = aspect < 0.82;
+  const narrow = aspect < 1.25;
+  const dist = obs.dist * (portrait ? 1.22 : 1.0);
+  const fov = portrait ? 56 : narrow ? 48 : 46;
+  const offX = portrait ? 0.0 : narrow ? -0.12 : -0.165;
+  const offY = portrait ? 0.2 : 0.0;
+
+  const pos = sphericalPosition(dist, obs.az, obs.el);
+  const toBH = normalize(mul(pos, -1));
+  const rBase = normalize(cross(toBH, [0, 1, 0]));
+  const uBase = cross(rBase, toBH);
+  const tanH = Math.tan((fov * DEG) / 2);
+  const drift = reducedMotion ? 0 : 1;
+  const swayX = drift * Math.sin(time * 0.11) * 0.004;
+  const swayY = drift * Math.cos(time * 0.09 + 0.8) * 0.003;
+  const lookYaw = offX * aspect * tanH + swayX;
+  const lookPitch = offY * tanH + swayY;
+  const fwd = normalize(add(toBH, add(mul(rBase, -lookYaw), mul(uBase, -lookPitch))));
+  const right = normalize(cross(fwd, uBase));
+  const up = cross(right, fwd);
+  const z = Math.max(0.02, dot(toBH, fwd));
+  const sinAlpha = Math.min(0.985, (BC_CRITICAL * Math.sqrt(Math.max(0, 1 - 1 / dist))) / dist);
+  const shadowR = Math.tan(Math.asin(sinAlpha)) / tanH;
+  return {
+    pos,
+    right,
+    up,
+    fwd,
+    fov,
+    tanHalf: tanH,
+    aspect,
+    roll: 0,
+    bhNdcX: dot(toBH, right) / (z * tanH * aspect),
+    bhNdcY: dot(toBH, up) / (z * tanH),
+    shadowR,
+    shadowPx: shadowR * pixelHeight * 0.5,
+    D: dist,
+    az: ((obs.az % 360) + 360) % 360,
+    el: obs.el,
+  };
 }
 
 export function computeProjectionNdc(cam: CameraState, dir: Vec3): [number, number] {
@@ -731,6 +923,17 @@ export interface JourneyLive {
   quality: QualityState;
   perf: PerfState;
   gpu: GpuInfo;
+  /** Режим сцены: основное путешествие или свободная обсерватория после финала. */
+  mode: 'journey' | 'observatory';
+  /** Целевые параметры обсерватории (меняются ползунками и перетаскиванием). */
+  obs: ObservatoryState;
+  /** Сглаженные углы/дистанция камеры обсерватории. */
+  obsLive: ObservatoryLive;
+  /** Время последнего взаимодействия с обсерваторией (для автоповорота). */
+  obsTouch: number;
+  /** Подсветка выноски в главе 4: 0 — нет, 1 — кольцо, 2 — диск, 3 — тень. */
+  highlight: number;
+  /** Микродрожание/тряска не мешает измерению — просто поле для UI. */
   renderDpr: number;
   firstFrame: boolean;
   eco: boolean;
@@ -890,6 +1093,11 @@ export const journey = {
       paused30: false,
     },
     gpu: initGpu,
+    mode: 'journey',
+    obs: { ...OBS_DEFAULTS },
+    obsLive: { az: OBS_DEFAULTS.az, el: OBS_DEFAULTS.el, dist: OBS_DEFAULTS.dist },
+    obsTouch: 0,
+    highlight: 0,
     renderDpr: 1,
     firstFrame: false,
     eco: false,
@@ -947,9 +1155,41 @@ export const journey = {
       gpu: l.gpu.short,
       integrated: l.gpu.integrated,
       software: l.gpu.software,
+      scene: l.mode,
+      highlight: l.highlight,
+      obs: {
+        az: l.obs.az,
+        el: l.obs.el,
+        dist: l.obs.dist,
+        disk: l.obs.disk,
+        doppler: l.obs.doppler,
+        jet: l.obs.jet,
+        timeScale: l.obs.timeScale,
+        grid: l.obs.grid,
+        flat: l.obs.flat,
+        rings: l.obs.rings,
+        orbit: l.obs.orbit,
+      },
     };
   },
 };
+
+/** Установить параметры обсерватории (с валидацией диапазонов). */
+export function setObservatory(patch: Partial<ObservatoryState>, touch = true): void {
+  const o = journey.live.obs;
+  if (patch.az !== undefined) o.az = patch.az;
+  if (patch.el !== undefined) o.el = Math.min(OBS_LIMITS.el[1], Math.max(OBS_LIMITS.el[0], patch.el));
+  if (patch.dist !== undefined) o.dist = Math.min(OBS_LIMITS.dist[1], Math.max(OBS_LIMITS.dist[0], patch.dist));
+  if (patch.disk !== undefined) o.disk = Math.min(OBS_LIMITS.disk[1], Math.max(OBS_LIMITS.disk[0], patch.disk));
+  if (patch.doppler !== undefined) o.doppler = Math.min(OBS_LIMITS.doppler[1], Math.max(OBS_LIMITS.doppler[0], patch.doppler));
+  if (patch.jet !== undefined) o.jet = Math.min(OBS_LIMITS.jet[1], Math.max(OBS_LIMITS.jet[0], patch.jet));
+  if (patch.timeScale !== undefined) o.timeScale = Math.min(OBS_LIMITS.timeScale[1], Math.max(OBS_LIMITS.timeScale[0], patch.timeScale));
+  if (patch.grid !== undefined) o.grid = patch.grid;
+  if (patch.flat !== undefined) o.flat = patch.flat;
+  if (patch.rings !== undefined) o.rings = patch.rings;
+  if (patch.orbit !== undefined) o.orbit = patch.orbit;
+  if (touch) journey.live.obsTouch = performance.now();
+}
 
 export function envelopeFor(win: SceneWindow, p: number): { alpha: number; enter: number; exit: number; y: number } {
   const enter = win.enter[0] === win.enter[1] ? (p >= win.enter[0] ? 1 : 0) : smoothstep(win.enter[0], win.enter[1], p);
@@ -971,6 +1211,11 @@ declare global {
       goTo: (p: number) => void;
       markInteraction: () => void;
       frames: () => number;
+      openObservatory: (init?: Partial<ObservatoryState>) => void;
+      closeObservatory: () => void;
+      setObs: (patch: Partial<ObservatoryState>) => void;
+      startFilm: () => void;
+      stopFilm: () => void;
     };
   }
 }

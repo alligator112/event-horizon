@@ -1,7 +1,7 @@
 precision highp float;
 
 /*
- * EVENT HORIZON — all-universe fragment shader.
+ * EVENT HORIZON — all-universe fragment shader (v2).
  *
  * Каждый пиксель — обратная трассировка луча в приближённой метрике
  * Шварцшильда (Rs = 1). Уравнение геодезической в картезианских координатах:
@@ -11,8 +11,15 @@ precision highp float;
  *
  * Аккреционный диск — тонкий кеплеровский: пересечения луча с плоскостью y=0
  * собирают излучение (включая вторичные и третичные изображения дальней
- * стороны диска). Доплеровское усиление и красное смещение усилены
- * художественно. Это не инженерная симуляция, а кинематографическая модель.
+ * стороны диска). Над плоскостью — шумовая «корона» (3 слоя вдоль луча),
+ * вдоль полюсов — слабые релятивистские струи. Доплеровское усиление и
+ * красное смещение усилены художественно. Это кинематографическая модель,
+ * а не инженерная симуляция.
+ *
+ * Дополнительно: карта реального звёздного неба (HYG v4.1), вторая далёкая
+ * галактика за дырой (кольцо Эйнштейна), сюжетный импульс по диску,
+ * режимы «плоское пространство», сетка линзирования и кольца (1 / 1.5 / 3 / 6.8 Rs)
+ * для обсерватории.
  */
 
 uniform vec2  uResolution;
@@ -30,8 +37,7 @@ uniform float uStepScale;
 uniform float uPixelAngle;
 uniform float uOctaves;
 uniform float uNebulaOct;
-// Облегчённый профиль для встроенной графики (экономичный режим):
-// меньше слоёв звёзд, проще туманность и диск, меньше вызовов шума.
+// Облегчённый профиль для встроенной графики (экономичный режим).
 uniform float uLowCost;
 uniform float uStarLayers;
 
@@ -43,6 +49,17 @@ uniform vec3  uGalaxyRight;
 uniform vec3  uGalaxyUp;
 uniform float uGalaxySize;
 
+// Вторая галактика — точно за дырой (источник кольца Эйнштейна).
+uniform float uEinGain;
+uniform vec3  uEinDir;
+uniform vec3  uEinRight;
+uniform vec3  uEinUp;
+uniform float uEinSize;
+
+// Карта реального звёздного неба (HYG).
+uniform sampler2D uStarMap;
+uniform float uCatGain;
+
 uniform float uDiskInner;
 uniform float uDiskOuter;
 uniform float uDiskBrightness;
@@ -51,8 +68,18 @@ uniform float uDiskSpin;
 uniform float uDiskHaze;
 uniform float uRingBrightness;
 
+uniform float uJet;
+uniform float uSignal;
+
+// Обсерватория / подсветка выносок.
+uniform float uGrid;
+uniform float uFlat;
+uniform float uRings;
+uniform float uHighlight;
+
 #define MAX_STEPS 192
 #define PI 3.14159265359
+#define TAU 6.28318530718
 
 /* ------------------------------------------------------------------ */
 /*  Хеши и шум                                                          */
@@ -145,7 +172,7 @@ vec3 hash33(vec3 p3) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Далёкое звёздное небо                                               */
+/*  Далёкое звёздное небо (процедурное + каталог HYG)                   */
 /* ------------------------------------------------------------------ */
 
 vec3 starLayer(vec3 d, float scale, float density, float sizeRad, float seed) {
@@ -187,6 +214,15 @@ vec3 stars(vec3 d) {
   return s * uStars;
 }
 
+// Настоящие созвездия: равнопромежуточная проекция RA/Dec → текстура.
+// Лучи сюда приходят уже изогнутыми, поэтому звёзды линзируются физически.
+vec3 catalogStars(vec3 d) {
+  float u = atan(d.z, d.x) * 0.15915494309;
+  float v = asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618 + 0.5;
+  vec3 t = texture2D(uStarMap, vec2(u, v)).rgb;
+  return pow(t, vec3(2.2)) * uCatGain;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Туманность (две оболочки с параллаксом)                             */
 /* ------------------------------------------------------------------ */
@@ -209,7 +245,6 @@ vec4 nebulaColor(vec3 d) {
 
     vec3 colA = mix(vec3(0.010, 0.024, 0.075), vec3(0.034, 0.030, 0.092), smoothstep(-0.25, 0.45, na2));
     colA = mix(colA, vec3(0.090, 0.038, 0.022), smoothstep(0.12, 0.78, na * 0.8 + na2 * 0.3 + 0.16));
-    // Мягкое подсвечивание кромок (без отдельного шума).
     float edgeGlow = smoothstep(0.08, 0.5, shape) * (1.0 - smoothstep(0.5, 0.98, shape));
     colA += vec3(0.030, 0.060, 0.095) * edgeGlow * 0.55;
 
@@ -227,90 +262,91 @@ vec4 nebulaColor(vec3 d) {
     float absLow = clamp(densA * 0.38 + densB * 0.48, 0.0, 0.86) * uNebula;
     result = vec4(colLow, absLow);
   } else {
-  // Дальняя вуаль: холодные сине-бирюзовые облака с тёплыми краями.
-  vec3 qa = d * 2.35 + ro * 0.011 + vec3(2.7, 0.9, 4.3);
-  vec2 wa2 = vec2(snoise(qa * 0.58 + 1.7), snoise(qa * 0.58 + 5.1));
-  vec3 wa = vec3(wa2.x, wa2.y, wa2.x * 0.6 - wa2.y * 0.4);
-  float na = fbm(qa + wa * 0.9, oct);
-  float na2 = fbm(qa * 2.3 + vec3(4.7, 1.3, 8.1) + wa * 0.5, 2);
-  float ridge = snoise(qa * 4.3 + wa * 1.4 + 3.1);
-  // Крупная «полоса» туманности — дешёвая синусоида вместо ещё одного fbm.
-  float band = 0.5 + 0.5 * sin(dot(d, vec3(1.3, 2.1, -1.7)) * 2.4 + 0.6 + d.y * 1.3);
-  float shape = na + band * 0.28 - 0.1;
-  float densA = smoothstep(0.05, 0.66, shape);
-  densA *= smoothstep(-0.35, 0.4, band);
-  densA *= 0.52 + 0.48 * smoothstep(-0.25, 0.45, na2);
+    // Дальняя вуаль: холодные сине-бирюзовые облака с тёплыми краями.
+    vec3 qa = d * 2.35 + ro * 0.011 + vec3(2.7, 0.9, 4.3);
+    vec2 wa2 = vec2(snoise(qa * 0.58 + 1.7), snoise(qa * 0.58 + 5.1));
+    vec3 wa = vec3(wa2.x, wa2.y, wa2.x * 0.6 - wa2.y * 0.4);
+    float na = fbm(qa + wa * 0.9, oct);
+    float na2 = fbm(qa * 2.3 + vec3(4.7, 1.3, 8.1) + wa * 0.5, 2);
+    float ridge = snoise(qa * 4.3 + wa * 1.4 + 3.1);
+    float band = 0.5 + 0.5 * sin(dot(d, vec3(1.3, 2.1, -1.7)) * 2.4 + 0.6 + d.y * 1.3);
+    float shape = na + band * 0.28 - 0.1;
+    float densA = smoothstep(0.05, 0.66, shape);
+    densA *= smoothstep(-0.35, 0.4, band);
+    densA *= 0.52 + 0.48 * smoothstep(-0.25, 0.45, na2);
 
-  vec3 colA = mix(vec3(0.008, 0.024, 0.078), vec3(0.032, 0.030, 0.095), smoothstep(-0.25, 0.45, na2));
-  colA = mix(colA, vec3(0.090, 0.036, 0.020), smoothstep(0.12, 0.78, na * 0.72 + na2 * 0.46 + 0.16));
-  float filament = pow(clamp(1.0 - abs(ridge) * 1.55, 0.0, 1.0), 4.0);
-  float edgeGlow = smoothstep(0.08, 0.5, shape) * (1.0 - smoothstep(0.5, 0.98, shape));
-  colA += vec3(0.040, 0.085, 0.130) * filament * edgeGlow * 0.95;
-  float laneA = smoothstep(0.2, 0.7, 1.0 - abs(na2) * 1.6) * densA;
+    vec3 colA = mix(vec3(0.008, 0.024, 0.078), vec3(0.032, 0.030, 0.095), smoothstep(-0.25, 0.45, na2));
+    colA = mix(colA, vec3(0.090, 0.036, 0.020), smoothstep(0.12, 0.78, na * 0.72 + na2 * 0.46 + 0.16));
+    float filament = pow(clamp(1.0 - abs(ridge) * 1.55, 0.0, 1.0), 4.0);
+    float edgeGlow = smoothstep(0.08, 0.5, shape) * (1.0 - smoothstep(0.5, 0.98, shape));
+    colA += vec3(0.040, 0.085, 0.130) * filament * edgeGlow * 0.95;
+    float laneA = smoothstep(0.2, 0.7, 1.0 - abs(na2) * 1.6) * densA;
 
-  // Ближняя оболочка: тёплая пыль, сильнее реагирует на движение камеры.
-  vec3 qb = d * 4.5 + ro * 0.034 + vec3(-3.7, 2.1, -5.3);
-  vec2 wb2 = vec2(snoise(qb * 0.62 + 3.1), snoise(qb * 0.62 + 7.7));
-  vec3 wb = vec3(wb2.x, wb2.y, wb2.x * 0.5 + wb2.y * 0.3);
-  float nb = fbm(qb + wb * 0.82, max(1, oct - 1));
-  float nb2 = snoise(qb * 2.0 + vec3(2.5, 8.8, 4.2));
-  float densB = smoothstep(0.18, 0.76, nb + 0.1) * (0.5 + 0.5 * nb2);
+    // Ближняя оболочка: тёплая пыль, сильнее реагирует на движение камеры.
+    vec3 qb = d * 4.5 + ro * 0.034 + vec3(-3.7, 2.1, -5.3);
+    vec2 wb2 = vec2(snoise(qb * 0.62 + 3.1), snoise(qb * 0.62 + 7.7));
+    vec3 wb = vec3(wb2.x, wb2.y, wb2.x * 0.5 + wb2.y * 0.3);
+    float nb = fbm(qb + wb * 0.82, max(1, oct - 1));
+    float nb2 = snoise(qb * 2.0 + vec3(2.5, 8.8, 4.2));
+    float densB = smoothstep(0.18, 0.76, nb + 0.1) * (0.5 + 0.5 * nb2);
 
-  vec3 colB = mix(
-    vec3(0.014, 0.030, 0.070),
-    vec3(0.100, 0.040, 0.021),
-    smoothstep(-0.05, 0.62, nb2 * 0.8 + nb * 0.5 + 0.12)
-  );
-  colB = mix(colB, vec3(0.070, 0.030, 0.068), smoothstep(0.25, 0.8, nb2 * 0.5 - nb * 0.6 + 0.35));
+    vec3 colB = mix(
+      vec3(0.014, 0.030, 0.070),
+      vec3(0.100, 0.040, 0.021),
+      smoothstep(-0.05, 0.62, nb2 * 0.8 + nb * 0.5 + 0.12)
+    );
+    colB = mix(colB, vec3(0.070, 0.030, 0.068), smoothstep(0.25, 0.8, nb2 * 0.5 - nb * 0.6 + 0.35));
+    float lanesB = smoothstep(0.22, 0.7, nb) * smoothstep(0.15, -0.45, nb2) * 0.8;
 
-  float lanesB = smoothstep(0.22, 0.7, nb) * smoothstep(0.15, -0.45, nb2) * 0.8;
-
-  vec3 colFull = (colA * densA * 0.95 + colB * densB * 0.56) * uNebula;
-  float absFull = clamp(densA * 0.36 + laneA * 0.24 + densB * 0.46 + lanesB * 0.36, 0.0, 0.86) * uNebula;
-  result = vec4(colFull, absFull);
+    vec3 colFull = (colA * densA * 0.95 + colB * densB * 0.56) * uNebula;
+    float absFull = clamp(densA * 0.36 + laneA * 0.24 + densB * 0.46 + lanesB * 0.36, 0.0, 0.86) * uNebula;
+    result = vec4(colFull, absFull);
   }
   return result;
 }
 
 /* ------------------------------------------------------------------ */
-/*  Далёкая спиральная галактика                                        */
+/*  Далёкие спиральные галактики (вариант 0 — герой, 1 — за дырой)       */
 /* ------------------------------------------------------------------ */
 
-vec3 galaxyColor(vec3 d) {
-  float gz = dot(d, uGalaxyDir);
+vec3 galaxyColorAt(vec3 d, vec3 gdir, vec3 gright, vec3 gup, float gsize, float variant) {
+  float gz = dot(d, gdir);
   if (gz < 0.6) return vec3(0.0);
 
-  vec2 gp = vec2(dot(d, uGalaxyRight), dot(d, uGalaxyUp)) / (gz * uGalaxySize);
-  gp.y /= 0.48; // наклон галактики к лучу зрения
+  vec2 gp = vec2(dot(d, gright), dot(d, gup)) / (gz * gsize);
+  gp.y /= mix(0.48, 0.7, variant); // наклон галактики к лучу зрения
   float r = length(gp);
   if (r > 2.4) return vec3(0.0);
 
   float phi = atan(gp.y, gp.x + 1e-6);
-  float warp = fbm(vec3(gp * 1.9, 1.7), 3);
+  float warp = fbm(vec3(gp * 1.9, 1.7 + variant * 4.1), 3);
   phi += warp * 0.24 * smoothstep(1.7, 0.2, r);
   float lr = log(r + 0.17);
+  float phase = mix(0.0, 0.85, variant);
 
-  float arms = sin(2.0 * phi - 4.2 * lr);
+  float arms = sin(2.0 * phi - 4.2 * lr + phase);
   float armMask = smoothstep(-0.28, 0.86, arms);
-  float armNoise = fbm(vec3(gp * 3.3, 5.1), 4);
+  float armNoise = fbm(vec3(gp * 3.3, 5.1 + variant * 3.0), 4);
 
   float disk = exp(-r * 2.0);
-  float armsGlow = exp(-r * 1.8) * armMask * (0.58 + 0.42 * armNoise);
-  float core = exp(-r * r * 24.0);
-  float bulge = exp(-r * 5.2);
+  float armsGlow = exp(-r * mix(1.8, 1.55, variant)) * armMask * (0.58 + 0.42 * armNoise);
+  float core = exp(-r * r * mix(24.0, 19.0, variant));
+  float bulge = exp(-r * mix(5.2, 4.4, variant));
 
   // Тёмные пылевые полосы вдоль спиральных рукавов.
-  float lane = smoothstep(0.2, 0.72, 0.5 + 0.5 * sin(2.0 * phi - 4.2 * lr + 1.12));
+  float lane = smoothstep(0.2, 0.72, 0.5 + 0.5 * sin(2.0 * phi - 4.2 * lr + phase + 1.12));
   lane *= smoothstep(1.45, 0.3, r) * smoothstep(0.03, 0.2, r);
-  float lane2 = smoothstep(0.3, 0.82, 0.5 + 0.5 * sin(2.0 * phi - 4.2 * lr + 1.8));
+  float lane2 = smoothstep(0.3, 0.82, 0.5 + 0.5 * sin(2.0 * phi - 4.2 * lr + phase + 1.8));
   lane2 *= smoothstep(1.15, 0.35, r) * smoothstep(0.02, 0.13, r);
 
-  float knotNoise = snoise(vec3(gp * 10.0, 2.0));
+  float knotNoise = snoise(vec3(gp * 10.0, 2.0 + variant * 3.0));
   float knots = smoothstep(0.46, 0.86, knotNoise) * armsGlow;
 
-  vec3 cCore = vec3(1.25, 0.86, 0.50) * core * 2.35;
-  vec3 cBulge = vec3(0.92, 0.58, 0.34) * bulge * 0.46;
-  vec3 cArm = mix(vec3(0.28, 0.46, 0.92), vec3(0.55, 0.45, 0.9), smoothstep(-0.45, 0.5, armNoise)) * armsGlow * 1.08;
+  vec3 cCore = vec3(1.25, 0.86, 0.50) * core * mix(2.35, 2.9, variant);
+  vec3 cBulge = vec3(0.92, 0.58, 0.34) * bulge * mix(0.46, 0.52, variant);
+  vec3 armA = mix(vec3(0.28, 0.46, 0.92), vec3(0.58, 0.72, 1.0), variant);
+  vec3 armB = mix(vec3(0.55, 0.45, 0.9), vec3(0.82, 0.66, 1.0), variant);
+  vec3 cArm = mix(armA, armB, smoothstep(-0.45, 0.5, armNoise)) * armsGlow * mix(1.08, 1.2, variant);
   cArm = mix(cArm, vec3(1.0, 0.34, 0.38), knots * 0.72);
 
   vec3 col = cCore + cBulge + cArm;
@@ -318,7 +354,7 @@ vec3 galaxyColor(vec3 d) {
   col += vec3(0.26, 0.38, 0.62) * exp(-r * 2.5) * 0.07;
 
   float fade = smoothstep(2.3, 0.9, r);
-  return col * fade * 0.84;
+  return col * fade * mix(0.84, 1.0, variant);
 }
 
 /* ------------------------------------------------------------------ */
@@ -401,11 +437,20 @@ vec3 sampleDisk(vec3 pc, vec3 rd, out float alpha) {
 
   // Широкие тёмные промежутки.
   density *= 1.0 - 0.45 * gap * smoothstep(0.08, 0.35, x);
+
+  // Сюжетный импульс EH-07: волна яркости, бегущая по диску (период ~4 с).
+  float sigWave = 0.0;
+  if (uSignal > 0.002) {
+    float ph = r * 0.62 - uTime * 0.26 + 0.32 * n1;
+    float phf = fract(ph) - 0.5;
+    sigWave = exp(-phf * phf / 0.014) * uSignal;
+    density *= 1.0 + sigWave * 1.05;
+  }
   density = max(density, 0.0);
 
   float tHot = pow(clamp(1.0 - x * 1.1, 0.0, 1.0), 1.25);
   float noiseT = clamp(0.5 + 0.34 * n1 + 0.22 * n2 + 0.12 * thread, 0.0, 1.0);
-  float temp = clamp(tHot * (0.78 + 0.38 * noiseT) + 0.035 * thread, 0.0, 1.0);
+  float temp = clamp(tHot * (0.78 + 0.38 * noiseT) + 0.035 * thread + sigWave * 0.09, 0.0, 1.0);
 
   // Доплеровское усиление (приближение: кеплеровская скорость, усилено).
   vec3 pdir = normalize(vec3(pc.x, 0.0, pc.z));
@@ -422,14 +467,13 @@ vec3 sampleDisk(vec3 pc, vec3 rd, out float alpha) {
 
   vec3 col = diskPalette(tempShift);
   float grav = sqrt(max(1.0 - 1.0 / max(r, 1.05), 0.02));
-  // 0.28 — откалиброванная экспозиция диска: сохраняем детали и цвета в HDR.
+  // 0.285 — откалиброванная экспозиция диска: сохраняем детали и цвета в HDR.
   col *= density * boost * mix(0.62, 1.0, grav) * uDiskBrightness * 0.285;
   alpha = clamp(density * 2.0, 0.0, 1.0);
   return col;
 }
 
-// Аналитическая «дымка» вокруг плоскости диска: интеграл гауссова слоя
-// вдоль луча. Один вызов шума на пересечение плоскости — вместо выборок на каждом шаге.
+// Дешёвая аналитическая дымка для ECO-профиля (1 вызов шума на пересечение).
 vec3 hazeAtCrossing(vec3 pc, float pr, float raySlope) {
   float x = clamp((pr - uDiskInner) / (uDiskOuter - uDiskInner), 0.0, 1.0);
   float h = 0.032 + 0.08 * x * (0.72 + 0.5 * (1.0 - x));
@@ -442,6 +486,65 @@ vec3 hazeAtCrossing(vec3 pc, float pr, float raySlope) {
   float tHot = pow(clamp(1.0 - x * 1.05, 0.0, 1.0), 1.25);
   vec3 col = diskPalette(clamp(tHot * (0.65 + 0.3 * n) + 0.035, 0.0, 0.8));
   return col * dens;
+}
+
+// Объёмная корона (полный профиль): три слоя шума вдоль луча в гауссовом
+// слое над/под плоскостью диска. Толщина растёт с радиусом, как у реальных
+// «пухлых» дисков; языки плазмы дают ощущение объёма.
+vec3 coronaAtCrossing(vec3 pc, vec3 rd, float pr) {
+  float x = clamp((pr - uDiskInner * 0.95) / (uDiskOuter - uDiskInner), 0.0, 1.0);
+  float h = 0.028 + 0.105 * pow(x, 1.2) * (0.72 + 0.5 * (1.0 - x));
+  float slope = max(abs(rd.y), 0.15);
+  float path = h * 2.5066 / max(abs(rd.y), 0.085);
+  float accDens = 0.0;
+  float nW = 0.0;
+  for (int k = -1; k <= 1; k++) {
+    float fk = float(k);
+    float w = (k == 0) ? 1.0 : 0.72;
+    vec3 p = pc + rd * (fk * h * 1.15 / slope);
+    float rk = length(p.xz);
+    float ak = diskAngle(max(rk, 1.2), atan(p.z, p.x)) * 0.95;
+    float n = snoise(vec3(cos(ak) * 1.9, sin(ak) * 1.9, rk * 1.15 + fk * 1.25));
+    float n2 = snoise(vec3(cos(ak) * 4.1, sin(ak) * 4.1, rk * 2.4 + fk * 1.9 + 5.0));
+    float dk = (0.5 + 0.5 * n) * (0.5 + 0.55 * n2);
+    accDens += dk * w;
+    nW += n * w;
+  }
+  accDens /= 2.44;
+  nW /= 2.44;
+  float dens = smoothstep(0.10, 0.60, accDens);
+  float tHot = pow(clamp(1.0 - x * 1.05, 0.0, 1.0), 1.22);
+  vec3 col = diskPalette(clamp(tHot * (0.62 + 0.34 * nW) + 0.04, 0.0, 0.86));
+  return col * dens * path;
+}
+
+// Кольца-ориентиры в плоскости диска (для обсерватории): 1, 1.5, 3 и 6.8 Rs.
+void addRingLines(float pr, inout vec3 ringLines, inout vec3 iscoLine) {
+  float lh = exp(-pow((pr - 1.0) / 0.03, 2.0));
+  float lp = exp(-pow((pr - 1.5) / 0.03, 2.0));
+  float li = exp(-pow((pr - 3.0) / 0.036, 2.0));
+  float lo = exp(-pow((pr - 6.8) / 0.048, 2.0));
+  ringLines += vec3(0.88, 0.94, 1.0) * lh * 0.50
+             + vec3(0.32, 0.70, 1.0) * lp * 0.82
+             + vec3(1.0, 0.64, 0.26) * li * 0.72
+             + vec3(0.80, 0.82, 0.9) * lo * 0.20;
+  iscoLine += vec3(1.0, 0.64, 0.26) * li * 0.85;
+}
+
+// Сетка на небесной сфере (20° × 20°, жирная каждые 60°). Сэмплируется по
+// итоговому направлению луча, поэтому в искривлённом пространстве сетка
+// изгибается вокруг тени, а в «плоском» режиме остаётся прямой.
+vec3 lensingGrid(vec3 d) {
+  float lon = atan(d.z, d.x) * 0.15915494309;
+  float lat = asin(clamp(d.y, -1.0, 1.0)) * 0.31830988618;
+  vec2 gp = vec2(lon * 18.0, lat * 9.0);
+  vec2 fw = fwidth(gp);
+  vec2 dl = abs(fract(gp + 0.5) - 0.5) / max(fw, vec2(1e-5));
+  float minor = 1.0 - smoothstep(0.3, 1.2, min(dl.x, dl.y));
+  vec2 gm = gp / 3.0;
+  vec2 dm = abs(fract(gm + 0.5) - 0.5) / max(fwidth(gm), vec2(1e-5));
+  float major = 1.0 - smoothstep(0.45, 1.55, min(dm.x, dm.y));
+  return vec3(0.25, 0.64, 0.95) * (minor * 0.32 + major * 0.78);
 }
 
 // Ускорение геодезической: -1.5 h² x / r⁵ без вызовов pow.
@@ -469,14 +572,51 @@ void main() {
   vec3 crossRV = cross(ro, rd);
   float h0 = length(crossRV);
   bool outgoing = dot(ro, rd) > 0.0;
+  bool isFlat = uFlat > 0.5;
+
+  // Подсветка выносок: 1 — фотонное кольцо, 2 — диск, 3 — тень (её подсвечивает CSS).
+  float hiRing = 1.0 - step(0.5, abs(uHighlight - 1.0));
+  float hiDisk = 1.0 - step(0.5, abs(uHighlight - 2.0));
 
   vec3 finalDir = rd;
   vec3 diskCol = vec3(0.0);
   vec3 hazeCol = vec3(0.0);
+  vec3 jetCol = vec3(0.0);
+  vec3 ringLines = vec3(0.0);
+  vec3 iscoLine = vec3(0.0);
   float photon = 0.0;
   bool captured = false;
 
-  if (outgoing) {
+  if (isFlat) {
+    // ── «Плоское пространство»: лучи прямые, линзирования нет. ─────────
+    // Чёрная сфера горизонта всё ещё заслоняет свет строго позади неё.
+    float tca = -dot(ro, rd);
+    float d2 = dot(ro, ro) - tca * tca;
+    float tSph = 1e9;
+    if (d2 < 1.0 && tca > 0.0) {
+      float thc = sqrt(max(1.0 - d2, 0.0));
+      float t0 = tca - thc;
+      if (t0 > 0.0) tSph = t0;
+    }
+    float tDisk = abs(rd.y) > 1e-4 ? -ro.y / rd.y : -1.0;
+    if (tDisk > 0.0 && tDisk < tSph) {
+      vec3 pc = ro + rd * tDisk;
+      float pr = length(pc.xz);
+      if (uDiskBrightness > 0.0001 && pr > uDiskInner && pr < uDiskOuter) {
+        float aOut;
+        diskCol += sampleDisk(pc, rd, aOut);
+        if (uDiskHaze > 0.001) {
+          if (uLowCost > 0.5) hazeCol += hazeAtCrossing(pc, pr, abs(rd.y));
+          else hazeCol += coronaAtCrossing(pc, rd, pr);
+        }
+      }
+      if (pr > 0.85 && pr < 8.2) {
+        addRingLines(pr, ringLines, iscoLine);
+      }
+    }
+    captured = tSph < 1e8;
+    finalDir = rd;
+  } else if (outgoing) {
     // Луч стартует «от дыры» — интегрировать нечего.
     finalDir = rd;
   } else if (h0 > 24.0) {
@@ -488,8 +628,7 @@ void main() {
   } else {
     float h2 = h0 * h0;
     // Выход из интегрирования: как только луч миновал перицентр и удалился
-    // на безопасное расстояние, остаточное отклонение мало. Это сильно
-    // сокращает среднее число шагов, не создавая швов на небе.
+    // на безопасное расстояние, остаточное отклонение мало.
     float escapeR = max(startR * 1.06, 14.0);
     vec3 pos = ro;
     vec3 vel = rd;
@@ -514,17 +653,42 @@ void main() {
       vec3 nacc = geoAccel(nextPos, h2);
       vec3 nextVel = vel + 0.5 * (acc + nacc) * dt;
 
-      // Пересечение плоскости диска: основное излучение + аналитическая дымка.
-      if (uDiskBrightness > 0.0001 && pos.y * nextPos.y < 0.0) {
+      // Пересечение плоскости диска: диск, корона/дымка, кольца-ориентиры.
+      if (pos.y * nextPos.y < 0.0) {
         float f = pos.y / (pos.y - nextPos.y);
         vec3 pc = mix(pos, nextPos, f);
         float pr = length(pc.xz);
-        if (pr > uDiskInner && pr < uDiskOuter) {
+        vec3 rayAt = normalize(mix(vel, nextVel, f));
+        if (uDiskBrightness > 0.0001 && pr > uDiskInner && pr < uDiskOuter) {
           float aOut;
-          vec3 rayAt = normalize(mix(vel, nextVel, f));
           diskCol += sampleDisk(pc, rayAt, aOut);
-          if (uDiskHaze > 0.001) {
-            hazeCol += hazeAtCrossing(pc, pr, abs(rayAt.y));
+        }
+        if (uDiskBrightness > 0.0001 && uDiskHaze > 0.001 && pr > uDiskInner * 0.95 && pr < uDiskOuter) {
+          if (uLowCost > 0.5) hazeCol += hazeAtCrossing(pc, pr, abs(rayAt.y));
+          else hazeCol += coronaAtCrossing(pc, rayAt, pr);
+        }
+        if (pr > 0.85 && pr < 8.2) {
+          addRingLines(pr, ringLines, iscoLine);
+        }
+      }
+
+      // Релятивистские струи вдоль оси ±y: узкий светящийся конус с
+      // турбулентностью, уносящийся наружу.
+      if (uJet > 0.001) {
+        float ay = abs(pos.y);
+        if (ay > 1.05) {
+          float jr = length(pos.xz);
+          float cone = 0.10 + 0.112 * ay;
+          if (jr < cone * 1.7) {
+            float prof = exp(-pow(jr / (cone * 0.62), 2.0));
+            float tang = atan(pos.z, pos.x);
+            float swirl = tang + ay * 0.55;
+            float jn = snoise(vec3(cos(swirl) * 1.8, sin(swirl) * 1.8, ay * 1.15 - uTime * 1.25));
+            float jn2 = snoise(vec3(cos(swirl) * 3.4, sin(swirl) * 3.4, ay * 2.5 - uTime * 2.1 + 4.0));
+            float dens = prof * max(0.0, 0.5 + 0.5 * jn) * (0.55 + 0.45 * jn2);
+            dens *= smoothstep(1.05, 2.35, ay) * exp(-ay * 0.085);
+            vec3 jc = mix(vec3(0.28, 0.48, 1.0), vec3(0.82, 0.86, 1.0), clamp(0.5 + 0.5 * jn2, 0.0, 1.0));
+            jetCol += jc * dens * dt;
           }
         }
       }
@@ -571,23 +735,40 @@ void main() {
     col += neb.rgb;
 
     if (uGalaxy > 0.002) {
-      col += galaxyColor(d) * uGalaxy * (1.0 - neb.a * 0.55);
+      col += galaxyColorAt(d, uGalaxyDir, uGalaxyRight, uGalaxyUp, uGalaxySize, 0.0) * uGalaxy * (1.0 - neb.a * 0.55);
+    }
+    // Далёкая галактика строго за дырой → кольцо Эйнштейна и тангенциальные дуги.
+    if (uEinGain > 0.002) {
+      col += galaxyColorAt(d, uEinDir, uEinRight, uEinUp, uEinSize, 1.0) * uEinGain * (1.0 - neb.a * 0.4);
     }
 
     float occ = 1.0 - clamp(neb.a * 0.82, 0.0, 0.85);
     if (uStars > 0.002) {
       col += stars(d) * occ;
+      if (uCatGain > 0.001) {
+        col += catalogStars(d) * occ;
+      }
+    }
+
+    if (uGrid > 0.001) {
+      col += lensingGrid(d) * uGrid;
     }
 
     // Тонкое свечение фотонного кольца. Важно: только для лучей, которые
     // действительно обогнули фотонную сферу и вырвались наружу. Захваченные
     // лучи не дают вклада — тень остаётся по-настоящему чёрной.
     vec3 ringCol = vec3(1.55, 1.06, 0.62);
-    col += ringCol * min(photon, 3.5) * 0.2 * uRingBrightness * uDiskBrightness;
+    float ringHi = 1.0 + hiRing * (1.7 + 0.9 * sin(uTime * 3.4));
+    col += ringCol * min(photon, 3.5) * 0.2 * uRingBrightness * uDiskBrightness * ringHi;
   }
 
-  col += diskCol;
-  col += hazeCol * 0.25 * uDiskHaze * uDiskBrightness;
+  col += diskCol * (1.0 + hiDisk * (0.30 + 0.10 * sin(uTime * 2.8)));
+  col += hazeCol * 0.17 * uDiskHaze * uDiskBrightness;
+  col += jetCol * uJet * 0.42;
+  if (uRings > 0.5) {
+    col += ringLines;
+  }
+  col += iscoLine * hiDisk * (0.8 + 0.2 * sin(uTime * 2.8));
 
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }

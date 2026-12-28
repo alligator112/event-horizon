@@ -37,6 +37,9 @@ const browser = await chromium.launch({
     '--force-device-scale-factor=1',
     '--enable-gpu',
     '--ignore-gpu-blocklist',
+    // На этом ноутбуке для chrome.exe задана «Высокая производительность» в параметрах графики
+    // Windows. Для замера встроенной графики (EH_GPU=intel) её нужно временно переключить на
+    // «Экономию энергии» (GpuPreference=1) и вернуть обратно после прогона — см. README.
     ...(GPU_MODE === 'intel' ? [] : ['--force_high_performance_gpu']),
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
@@ -103,6 +106,7 @@ async function sample(label, durationMs, stageInfo) {
     dpr: +tail[tail.length - 1].dpr.toFixed(3),
     buffer: `${tail[tail.length - 1].bufferW}x${tail[tail.length - 1].bufferH}`,
     tier: tail[tail.length - 1].effectiveTier,
+    gpuName: tail[tail.length - 1].gpu,
     steps: tail[tail.length - 1].steps,
     dust: tail[tail.length - 1].dust,
     paused30: tail.some((s) => s.paused30),
@@ -122,7 +126,7 @@ async function sample(label, durationMs, stageInfo) {
 }
 
 async function setMode(mode) {
-  await page.locator('.topbar__actions .ctl').nth(1).click();
+  await page.locator('.ctl--quality').click();
   await page.waitForSelector('.popover', { timeout: 3000 });
   const label = mode === 'auto' ? 'Авто' : mode === 'cinematic' ? 'Кинематографичный' : mode === 'eco' ? 'Экономичный' : 'Сбалансированный';
   await page.getByRole('radio', { name: new RegExp('^' + label) }).click();

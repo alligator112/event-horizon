@@ -1,17 +1,19 @@
 import type { CSSProperties } from 'react';
-import { RestartIcon } from './icons';
+import { CompassIcon, PlayIcon, RestartIcon } from './icons';
 
 const idx = (i: number) => ({ '--i': i }) as CSSProperties;
 
 interface ScenesProps {
   onRestart: () => void;
+  onObserve: () => void;
+  onFilm: () => void;
 }
 
 /**
  * Пять текстовых сцен. Они лежат в DOM постоянно (semantic + SEO),
  * а видимостью и построчным появлением управляет прогресс прокрутки.
  */
-export function Scenes({ onRestart }: ScenesProps) {
+export function Scenes({ onRestart, onObserve, onFilm }: ScenesProps) {
   return (
     <div className="scenes" aria-live="off">
       {/* ── 01. Сигнал из глубин ─────────────────────────────────── */}
@@ -45,6 +47,12 @@ export function Scenes({ onRestart }: ScenesProps) {
             <br />
             Мы идём к нему сквозь тишину.
           </p>
+
+          <button className="hero__film" type="button" onClick={onFilm} aria-label="Смотреть путешествие как фильм">
+            <PlayIcon aria-hidden="true" />
+            <span>Смотреть как фильм</span>
+            <em>1:32</em>
+          </button>
         </div>
       </section>
 
@@ -124,15 +132,26 @@ export function Scenes({ onRestart }: ScenesProps) {
             <span className="line"><span className="line__inner is-italic" style={idx(1)}>перестаёт возвращаться</span></span>
           </h2>
           <div className="final__row">
-            <button
-              className="btn-restart"
-              type="button"
-              onClick={onRestart}
-              aria-label="Повторить путешествие с самого начала"
-            >
-              <RestartIcon aria-hidden="true" />
-              <span>Повторить путешествие</span>
-            </button>
+            <div className="final__actions">
+              <button
+                className="btn-observe"
+                type="button"
+                onClick={onObserve}
+                aria-label="Осмотреть чёрную дыру в свободном режиме обсерватории"
+              >
+                <CompassIcon aria-hidden="true" />
+                <span>Осмотреть дыру</span>
+              </button>
+              <button
+                className="btn-restart"
+                type="button"
+                onClick={onRestart}
+                aria-label="Повторить путешествие с самого начала"
+              >
+                <RestartIcon aria-hidden="true" />
+                <span>Повторить путешествие</span>
+              </button>
+            </div>
             <p className="final__note">
               Художественная визуализация
               <br />
