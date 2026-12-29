@@ -77,9 +77,10 @@ export function Director({ qualityMode }: DirectorProps) {
       lowAtMin: 0,
       frameCount: 0,
       longFrames: 0,
-      // Первые ~2.5 с после старта не оцениваем: компиляция шейдеров, загрузка
-      // текстуры звёздного неба и первый прогрев GPU дают разовые всплески.
-      lastApply: performance.now() + 1500,
+      // Первое окно оценки закрывается не раньше ~3.3 с после старта: компиляция
+      // шейдеров, загрузка текстуры звёздного неба и первый прогрев GPU дают
+      // разовые всплески, которые не должны снижать разрешение.
+      lastApply: performance.now() + 2200,
     };
   }
   const lastTs = useRef(0);
@@ -136,9 +137,11 @@ export function Director({ qualityMode }: DirectorProps) {
 
   /**
    * Оценка одного окна (~1.1 с). Главный сигнал — GPU-время кадра из таймера
-   * (стабильно и не зависит от частоты экрана и джиттера rAF); FPS — второй сигнал,
-   * причём реакция только на 2 подряд «плохих» окна, чтобы случайный провал
-   * (GC, переключение вкладки) не сбрасывал разрешение навсегда.
+   * (стабильно и не зависит от частоты экрана и джиттера rAF); FPS — второй сигнал.
+   * Пока GPU-время ниже 90 % бюджета, провалы FPS игнорируются (это не нехватка
+   * GPU); когда GPU-таймера нет, реакция на низкий FPS — после 2 подряд «плохих»
+   * окон, с таймером — после 3. Случайный провал (GC, переключение вкладки) не
+   * должен сбрасывать разрешение.
    */
   const evaluateQuality = (now: number, paused: boolean) => {
     const live = journey.live;
@@ -185,23 +188,30 @@ export function Director({ qualityMode }: DirectorProps) {
       return;
     }
 
-    // Активный режим: цель 60 FPS.
-    // Бюджеты GPU-времени: облегчённый профиль (встроенная графика) — до 12.8 мс
-    // (оставляем запас на композитинг и презентацию кадра), полный (дискретные
-    // видеокарты) — до 11.5 мс.
+    // Активный режим: цель 60+ FPS, но резкость важнее «любой ценой 144 Гц».
+    // Бюджеты GPU-времени: облегчённый профиль (встроенная графика) — до 12.8 мс,
+    // полный (дискретные видеокарты) — до 13.2 мс: этого достаточно для 60 FPS с
+    // запасом на композитинг, а разрешение снижается только при реальной перегрузке
+    // (например, когда GPU параллельно занят другим приложением), а не от каждого
+    // всплеска.
     const low = q.preset.lowCost;
-    const gpuHigh = low ? 12.8 : 11.5;
-    const gpuTarget = low ? 11.4 : 10.0;
-    const gpuLow = low ? 9.8 : 8.6;
+    const gpuHigh = low ? 12.8 : 13.2;
+    const gpuTarget = low ? 11.4 : 12.0;
+    const gpuLow = low ? 9.8 : 10.4;
 
-    if (fps < 51.5) q.badFps += 1;
+    // FPS — второй сигнал, но при работающем GPU-таймере он используется только
+    // как подтверждение: если GPU-время с запасом (ниже 90 % бюджета), провалы
+    // FPS вызваны не видеокартой (планировщик, окклюзия окна, фон), и снижать
+    // разрешение из-за них нельзя — иначе картинка без причины становится мягкой.
+    const gpuComfortable = gpuKnown && gpuMs < gpuHigh * 0.9;
+    if (fps < 48 && !gpuComfortable) q.badFps += 1;
     else q.badFps = 0;
     if (gpuKnown) {
       if (gpuMs > gpuHigh) q.badGpu += 1;
       else q.badGpu = 0;
     }
 
-    const fpsTrigger = q.badFps >= 2;
+    const fpsTrigger = q.badFps >= (gpuKnown ? 3 : 2);
     const gpuTrigger = gpuKnown && q.badGpu >= (gpuMs > gpuHigh * 1.3 ? 1 : 2);
     if (fpsTrigger || gpuTrigger) {
       if (canReduce) {
@@ -231,10 +241,12 @@ export function Director({ qualityMode }: DirectorProps) {
     q.lowAtMin = 0;
     // Повышаем разрешение небольшими шагами (3.5%) только при устойчивом запасе:
     // FPS выше 58.6 и GPU-время заметно ниже бюджета (или FPS > 59.2 без таймера).
+    // Достаточно двух хороших окон подряд: порог повышения (10.4 мс) заметно ниже
+    // порога снижения (13.2 мс), поэтому «качелей» нет.
     const gpuHeadroom = gpuKnown ? gpuMs < gpuLow : fps > 59.2;
     if (fps > 58.6 && gpuHeadroom) {
       q.goodWindows += 1;
-      if (q.goodWindows >= 3) {
+      if (q.goodWindows >= 2) {
         q.goodWindows = 0;
         if (q.scale < q.preset.maxScale - 0.004) {
           q.scale = Math.min(q.preset.maxScale, q.scale * 1.035);

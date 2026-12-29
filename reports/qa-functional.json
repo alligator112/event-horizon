@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-28T22:06:39.595Z",
+  "at": "2026-12-29T09:03:48.560Z",
   "url": "http://127.0.0.1:4173/",
   "failed": 0,
   "results": [
@@ -116,7 +116,7 @@
     {
       "name": "P saves a high-resolution PNG frame",
       "ok": true,
-      "detail": "event-horizon-2026-12-28-22-05-29.png · 10271 КБ"
+      "detail": "event-horizon-2026-12-29-09-02-38.png · 10267 КБ"
     },
     {
       "name": "U toggles clean frame mode (UI hidden)",
@@ -171,17 +171,17 @@
     {
       "name": "any wheel input stops the film",
       "ok": true,
-      "detail": "p 0.0336 → 0.0336"
+      "detail": "p 0.0335 → 0.0335"
     },
     {
       "name": "quality popover opens with live stats",
       "ok": true,
-      "detail": "FPS=142"
+      "detail": "FPS=144"
     },
     {
       "name": "scroll locked while popover open",
       "ok": true,
-      "detail": "276 → 276"
+      "detail": "275 → 275"
     },
     {
       "name": "eco mode applies 88 ray steps & 1050 dust",
@@ -206,7 +206,7 @@
     {
       "name": "scroll resumes after closing popover",
       "ok": true,
-      "detail": "276 → 573"
+      "detail": "275 → 572"
     },
     {
       "name": "info drawer contains dossier & disclaimers",
@@ -216,7 +216,7 @@
     {
       "name": "scroll locked while info drawer open",
       "ok": true,
-      "detail": "573 → 573"
+      "detail": "572 → 572"
     },
     {
       "name": "Escape closes drawer",
@@ -236,17 +236,17 @@
     {
       "name": "H toggles performance HUD",
       "ok": true,
-      "detail": "HUD FPS 143 КАДР 7.0 МС GPU 5.2 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
+      "detail": "HUD FPS 147 КАДР 6.8 МС GPU 6.2 МС БУФЕР 1920 × 1080 МАСШТАБ 1.00× РЕЖИМ BAL · 140"
     },
     {
       "name": "IDLE eco mode drops to ~30 FPS after ~6s (measured, not forced)",
       "ok": true,
-      "detail": "active fps=144.7 → eco=true, measured fps=28.9, avgFrame=34.7ms, idleFor=7421ms"
+      "detail": "active fps=144.4 → eco=true, measured fps=28.8, avgFrame=34.7ms, idleFor=7424ms"
     },
     {
       "name": "pointer movement wakes full frame rate",
       "ok": true,
-      "detail": "eco=false, rendered=249, fps=142.0"
+      "detail": "eco=false, rendered=218, fps=147.6"
     },
     {
       "name": "deep link ?p=0.5 opens the journey at 50%",
@@ -302,18 +302,18 @@
       "progress": 0,
       "target": 0,
       "velocity": 0,
-      "lastInteraction": 20072.70000000298,
-      "idleFor": 3078.1999999955297,
+      "lastInteraction": 24398.20000000298,
+      "idleFor": 3136.7000000029802,
       "chapter": 0,
       "distance": 184.99999999999991,
       "azimuth": 342,
       "elevation": 12.5,
       "shadowR": 0.036489539331013565,
-      "bhNdcX": 0.4294974593862805,
-      "bhNdcY": 0.23128015878364147,
-      "fps": 136.67156139414402,
-      "avgMs": 7.316811118562717,
-      "gpuMs": 3.7942447415894067,
+      "bhNdcX": 0.42948897713929735,
+      "bhNdcY": 0.2312811305182547,
+      "fps": 143.4057784606962,
+      "avgMs": 6.973219703793693,
+      "gpuMs": 5.355560445660682,
       "scale": 0.9728999999999999,
       "dpr": 0.973,
       "bufferW": 1868,
@@ -326,7 +326,7 @@
       "paused30": false,
       "guard": false,
       "reducedMotion": false,
-      "renderCount": 396,
+      "renderCount": 312,
       "viewportW": 1920,
       "viewportH": 1080,
       "mobile": false,
@@ -356,18 +356,18 @@
     "progress": 0,
     "target": 0,
     "velocity": 0,
-    "lastInteraction": 1480.7000000029802,
-    "idleFor": 1383.2999999970198,
+    "lastInteraction": 1524.2000000029802,
+    "idleFor": 1023.5,
     "chapter": 0,
     "distance": 184.99999999999991,
     "azimuth": 342,
     "elevation": 12.5,
     "shadowR": 0.036489539331013565,
-    "bhNdcX": 0.42935278808557814,
-    "bhNdcY": 0.23129398057633876,
-    "fps": 143.67195803587376,
-    "avgMs": 6.960300490582219,
-    "gpuMs": 3.834022693961786,
+    "bhNdcX": 0.4292064022975158,
+    "bhNdcY": 0.23130222550217014,
+    "fps": 100.37238996941771,
+    "avgMs": 9.96289916285433,
+    "gpuMs": 4.248576,
     "scale": 0.94,
     "dpr": 0.94,
     "bufferW": 1805,
@@ -380,7 +380,7 @@
     "paused30": false,
     "guard": false,
     "reducedMotion": false,
-    "renderCount": 346,
+    "renderCount": 245,
     "viewportW": 1920,
     "viewportH": 1080,
     "mobile": false,

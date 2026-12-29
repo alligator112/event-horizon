@@ -90,6 +90,10 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
       GPU_DISJOINT_EXT: number;
     } | null,
     pending: null as WebGLQuery | null,
+    pendingAt: 0,
+    // Первые 2 с после первого кадра не учитываем в GPU-статистике: компиляция
+    // шейдеров, загрузка звёздной карты и первый прогрев дают разовые всплески.
+    smoothFrom: 0,
     smoothed: -1,
     lastFrame: -1000,
   });
@@ -164,7 +168,9 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
     // Резкость: тем сильнее, чем ниже внутреннее разрешение относительно CSS-пикселей.
     const eff = live.renderDpr;
     fu.uSharpen.value = Math.min(0.56, 0.045 + Math.max(0, 0.95 - eff) * 0.82);
-    fu.uZoomBlur.value = live.reducedMotion ? 0 : Math.min(0.085, Math.abs(live.velocity) * 0.42);
+    // Лёгкий радиальный смаз только на быстрой прокрутке: на обычной скорости
+    // (|velocity| ≈ 0.1) это ~0.02, чтобы дыра и кольцо оставались чёткими.
+    fu.uZoomBlur.value = live.reducedMotion ? 0 : Math.min(0.032, Math.abs(live.velocity) * 0.22);
     fu.uAnamorph.value = q.lowCost ? 0.34 : 0.52;
     fu.uTint.value.set(s.tintR, s.tintG, s.tintB);
     fu.uContrast.value = s.contrast;
@@ -276,9 +282,10 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
           if (!disjoint) {
             const ns = ctx.getQueryParameter(timer.pending, ctx.QUERY_RESULT) as number;
             const ms = ns / 1e6;
-            // Выбросы (компиляция шейдера, загрузка текстуры, возврат из фона) не
-            // должны попадать в сглаженное GPU-время и пугать алгоритм адаптации.
-            if (ms > 0 && ms < 70) {
+            // Выбросы (компиляция шейдера, загрузка текстуры, возврат из фона) и
+            // замеры прогрева не должны попадать в сглаженное GPU-время и пугать
+            // алгоритм адаптации.
+            if (ms > 0 && ms < 70 && timer.pendingAt >= timer.smoothFrom) {
               timer.smoothed = timer.smoothed > 0 ? timer.smoothed * 0.72 + ms * 0.28 : ms;
               live.perf.gpuMs = timer.smoothed;
             }
@@ -294,6 +301,7 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
       if (queryStarted) {
         ctx.beginQuery(ext.TIME_ELAPSED_EXT, queryStarted);
         timer.lastFrame = live.renderCount;
+        timer.pendingAt = now;
       }
     }
 
@@ -307,6 +315,7 @@ export function PostPipeline({ onReady }: PostPipelineProps) {
 
     if (!live.firstFrame) {
       live.firstFrame = true;
+      timerRef.current.smoothFrom = now + 2000;
       onReadyRef.current?.();
     }
   }, 100);
